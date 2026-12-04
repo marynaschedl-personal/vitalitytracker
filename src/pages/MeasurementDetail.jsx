@@ -30,51 +30,6 @@ const typeUnits = {
   thigh: "cm",
 };
 
-// Seed data from screenshots - Real user data
-const SEED_DATA = {
-  weight: [
-    { date: "2026-03-07", value: 67, goal_value: 60, unit: "kg" },
-    { date: "2026-03-13", value: 66.5, goal_value: 60, unit: "kg" },
-    { date: "2026-03-20", value: 66, goal_value: 60, unit: "kg" },
-    { date: "2026-03-31", value: 65.5, goal_value: 60, unit: "kg" },
-    { date: "2026-04-06", value: 65, goal_value: 60, unit: "kg" },
-  ],
-  shoulder: [
-    { date: "2026-03-07", value: 33, unit: "cm" },
-    { date: "2026-03-13", value: 31, unit: "cm" },
-    { date: "2026-03-20", value: 30, unit: "cm" },
-    { date: "2026-03-31", value: 28, unit: "cm" },
-    { date: "2026-04-06", value: 27, unit: "cm" },
-  ],
-  chest: [
-    { date: "2026-03-07", value: 89, unit: "cm" },
-    { date: "2026-03-13", value: 85, unit: "cm" },
-    { date: "2026-03-20", value: 82, unit: "cm" },
-    { date: "2026-03-31", value: 79, unit: "cm" },
-    { date: "2026-04-06", value: 78, unit: "cm" },
-  ],
-  waist: [
-    { date: "2026-03-07", value: 80, unit: "cm" },
-    { date: "2026-03-18", value: 73, unit: "cm" },
-    { date: "2026-03-31", value: 68, unit: "cm" },
-    { date: "2026-04-06", value: 68, unit: "cm" },
-  ],
-  hips: [
-    { date: "2026-03-07", value: 62, unit: "cm" },
-    { date: "2026-03-13", value: 59, unit: "cm" },
-    { date: "2026-03-20", value: 57, unit: "cm" },
-    { date: "2026-03-31", value: 51, unit: "cm" },
-    { date: "2026-04-06", value: 50, unit: "cm" },
-  ],
-  thigh: [
-    { date: "2026-03-07", value: 96, unit: "cm" },
-    { date: "2026-03-13", value: 94, unit: "cm" },
-    { date: "2026-03-20", value: 92, unit: "cm" },
-    { date: "2026-03-31", value: 90, unit: "cm" },
-    { date: "2026-04-06", value: 89, unit: "cm" },
-  ],
-};
-
 export default function MeasurementDetail() {
   const { type } = useParams();
   const navigate = useNavigate();
@@ -99,7 +54,7 @@ export default function MeasurementDetail() {
       const all = await apiClient.entities.Measurement.list();
       // Filter by type on frontend since API returns all measurements
       const filtered = all.filter((m) => m.type === type);
-      setMeasurements(filtered.sort((a, b) => new Date(a.date) - new Date(b.date)));
+      setMeasurements(filtered.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()));
     } catch (error) {
       console.error('Error loading measurements:', error);
       setMeasurements([]);

@@ -2,12 +2,12 @@ import { cn } from "@/lib/utils";
 
 export function Slider({
   value,
-  onChange,
-  onValueChange,
+  onChange = undefined,
+  onValueChange = undefined,
   min = 0,
   max = 100,
   step = 1,
-  className,
+  className = "",
   ...props
 }) {
   const handleChange = onValueChange || onChange;
@@ -23,7 +23,7 @@ export function Slider({
       className={cn(
         "w-full h-2 bg-secondary rounded-lg appearance-none cursor-pointer accent-primary",
         "slider",
-        className
+        className = ""
       )}
       {...props}
     />

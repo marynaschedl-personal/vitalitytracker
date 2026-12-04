@@ -5,7 +5,7 @@ export default function ProgressRing({
   size = 80,
   strokeWidth = 6,
   label,
-  className
+  className = ""
 }) {
   const radius = (size - strokeWidth) / 2;
   const circumference = radius * 2 * Math.PI;

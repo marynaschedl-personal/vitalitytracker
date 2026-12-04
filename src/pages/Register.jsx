@@ -22,7 +22,7 @@ export default function Register() {
   async function handleRegister(e) {
     e.preventDefault();
     setError('');
-    setSuccess('');
+    setSuccess(false);
 
     // Validation
     if (!email || !password || !confirmPassword) {
@@ -35,7 +35,7 @@ export default function Register() {
       return;
     }
 
-    if (password.length < 6) {
+    if (password.length < 8) {
       setError(t('register_error_password_length'));
       return;
     }

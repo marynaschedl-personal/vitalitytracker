@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { ArrowLeft, Check, ChevronDown } from "lucide-react";
+import { applyTheme } from "@/lib/theme";
 import { useAuth } from "@/lib/AuthContext";
 import { useLanguage } from "@/lib/LanguageContext";
 import { apiClient } from "@/api/apiClient";
@@ -46,7 +47,7 @@ const VERSION_HISTORY = [
 const getSubmittedReportsForUser = async () => {
   try {
     const allReports = await apiClient.entities.DailyReport.list();
-    return allReports.filter((r) => r.submitted === true).sort((a, b) => new Date(b.date) - new Date(a.date));
+    return allReports.filter((r) => r.submitted === true).sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
   } catch (error) {
     console.error("Error loading submitted reports:", error);
     return [];
@@ -154,15 +155,6 @@ export default function Settings() {
       console.error("Error loading submitted reports:", error);
     } finally {
       setLoadingReports(false);
-    }
-  };
-
-  const applyTheme = (themeId) => {
-    const theme = THEMES.find((t) => t.id === themeId);
-    if (theme) {
-      Object.entries(theme.cssVars).forEach(([key, value]) => {
-        document.documentElement.style.setProperty(key, value);
-      });
     }
   };
 

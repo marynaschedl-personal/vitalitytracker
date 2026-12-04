@@ -2,7 +2,7 @@ import { cn } from "@/lib/utils";
 
 export function Button({
   children,
-  className,
+  className = "",
   variant = "default",
   size = "md",
   ...props
@@ -29,7 +29,7 @@ export function Button({
         baseStyles,
         variants[variant],
         sizes[size],
-        className
+        className = ""
       )}
       {...props}
     >

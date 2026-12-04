@@ -11,26 +11,6 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { BarChart, Bar, XAxis, YAxis, ResponsiveContainer, ReferenceLine, Tooltip } from "recharts";
 import moment from "moment";
 
-// Seed data from screenshots
-const SEED_STEPS_DATA = [
-  { date: "2026-02-14", steps: 3500, steps_goal: 7000, calories_goal: 1766, exercises_goal: 3 },
-  { date: "2026-02-19", steps: 9000, steps_goal: 7000, calories_goal: 1766, exercises_goal: 3 },
-  { date: "2026-02-24", steps: 11000, steps_goal: 7000, calories_goal: 1766, exercises_goal: 3 },
-  { date: "2026-03-01", steps: 8500, steps_goal: 7000, calories_goal: 1766, exercises_goal: 3 },
-  { date: "2026-03-06", steps: 10000, steps_goal: 7000, calories_goal: 1766, exercises_goal: 3 },
-  { date: "2026-03-11", steps: 7200, steps_goal: 7000, calories_goal: 1766, exercises_goal: 3 },
-  { date: "2026-03-16", steps: 9500, steps_goal: 7000, calories_goal: 1766, exercises_goal: 3 },
-  { date: "2026-03-21", steps: 6800, steps_goal: 7000, calories_goal: 1766, exercises_goal: 3 },
-  { date: "2026-03-26", steps: 11500, steps_goal: 7000, calories_goal: 1766, exercises_goal: 3 },
-  { date: "2026-03-31", steps: 10200, steps_goal: 7000, calories_goal: 1766, exercises_goal: 3 },
-  { date: "2026-04-01", steps: 8900, steps_goal: 7000, calories_goal: 1766, exercises_goal: 3 },
-  { date: "2026-04-02", steps: 12500, steps_goal: 7000, calories_goal: 1766, exercises_goal: 3 },
-  { date: "2026-04-03", steps: 10800, steps_goal: 7000, calories_goal: 1766, exercises_goal: 3 },
-  { date: "2026-04-04", steps: 9200, steps_goal: 7000, calories_goal: 1766, exercises_goal: 3 },
-  { date: "2026-04-05", steps: 11800, steps_goal: 7000, calories_goal: 1766, exercises_goal: 3 },
-  { date: "2026-04-06", steps: 12800, steps_goal: 7000, calories_goal: 1766, exercises_goal: 3 },
-];
-
 export default function Steps() {
   const navigate = useNavigate();
   const { user } = useAuth();
@@ -62,11 +42,11 @@ export default function Steps() {
         uniqueByDate[r.date] = r;
       }
     });
-    const deduplicatedReports = Object.values(uniqueByDate).sort((a, b) => new Date(b.date) - new Date(a.date));
+    const deduplicatedReports = Object.values(uniqueByDate).sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
 
     setReports(deduplicatedReports);
     const today = moment().format("YYYY-MM-DD");
-    const todayR = deduplicatedReports.find((r) => r.date === today);
+    const todayR = deduplicatedReports.find((r) => moment(r.date).format("YYYY-MM-DD") === today);
     setTodayReport(todayR || null);
     setLoading(false);
   }
@@ -110,7 +90,7 @@ export default function Steps() {
         setTodayReport(created);
       }
       // Also save to localStorage for auto-save tracking
-      const stepsKey = `steps_${today}`;
+      const stepsKey = `steps_${user.id}_${today}`;
       localStorage.setItem(stepsKey, JSON.stringify({ steps, timestamp: new Date().toISOString() }));
 
       setSaving(false);

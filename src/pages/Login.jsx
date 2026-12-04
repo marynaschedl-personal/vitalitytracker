@@ -10,8 +10,8 @@ export default function Login() {
   const navigate = useNavigate();
   const { login } = useAuth();
   const { t } = useLanguage();
-  const [email, setEmail] = useState('demo@example.com');
-  const [password, setPassword] = useState('demo123');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -46,7 +46,7 @@ export default function Login() {
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="demo@example.com"
+              autoComplete="username"
               required
             />
           </div>
@@ -58,7 +58,7 @@ export default function Login() {
                 type={showPassword ? 'text' : 'password'}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="demo123"
+                autoComplete="current-password"
                 required
               />
               <button
@@ -88,9 +88,6 @@ export default function Login() {
           </div>
 
           <div className="space-y-2 text-xs text-muted-foreground text-center mt-4">
-            <p>
-              {t('login_demo_hint')}
-            </p>
             <p>
               {t('login_no_account')}{' '}
               <Link to="/register" className="text-primary hover:underline font-medium">

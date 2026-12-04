@@ -116,7 +116,7 @@ export async function initializeDatabase() {
 
     console.log('✓ Database tables initialized');
   } catch (error) {
-    console.error('Database initialization error:', error);
+    console.error('Database initialization failed');
     throw error;
   }
 }

@@ -2,7 +2,8 @@ import express from 'express';
 import cors from 'cors';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
-import { randomBytes } from 'crypto';
+import { createHash, randomBytes } from 'node:crypto';
+import { pathToFileURL } from 'node:url';
 import { Resend } from 'resend';
 import { query, initializeDatabase } from './db-neon.js';
 
@@ -18,13 +19,10 @@ app.use(cors({
   allowedHeaders: ['Content-Type', 'Authorization']
 }));
 app.use(express.json());
-
-// Debug middleware
-app.use((req, res, next) => {
-  console.log(`${req.method} ${req.path}`);
+app.use('/api', (_req, res, next) => {
+  res.set('Cache-Control', 'no-store');
   next();
 });
-
 
 const JWT_SECRET = process.env.JWT_SECRET;
 if (!JWT_SECRET || JWT_SECRET.length < 32) {
@@ -182,19 +180,25 @@ function getResetPasswordEmailTemplate(resetLink) {
 
 // ============ AUTH ENDPOINTS ============
 
+function validEmail(email) {
+  return typeof email === 'string' && email.length <= 255 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+}
+
+function validPassword(password) {
+  return typeof password === 'string' && password.length >= 8 && Buffer.byteLength(password) <= 72;
+}
+
+function hashResetToken(token) {
+  return createHash('sha256').update(token).digest('hex');
+}
+
 // Register
 app.post('/api/auth/register', async (req, res) => {
   try {
-    const { email, password, name } = req.body;
-
-    // Check if user exists
-    const existingUser = await query(
-      'SELECT * FROM users WHERE email = $1',
-      [email]
-    );
-
-    if (existingUser.rows.length > 0) {
-      return res.status(400).json({ error: 'Email already registered' });
+    const { email, password, name } = req.body ?? {};
+    if (!validEmail(email) || !validPassword(password) ||
+        (name !== undefined && (typeof name !== 'string' || name.length > 255))) {
+      return res.status(400).json({ error: 'Invalid registration details' });
     }
 
     // Hash password
@@ -202,11 +206,14 @@ app.post('/api/auth/register', async (req, res) => {
 
     // Create user
     const result = await query(
-      'INSERT INTO users (email, password, name, created_at) VALUES ($1, $2, $3, NOW()) RETURNING id, email, name',
+      'INSERT INTO users (email, password, name, created_at) VALUES ($1, $2, $3, NOW()) ON CONFLICT (email) DO NOTHING RETURNING id, email, name',
       [email, hashedPassword, name || email.split('@')[0]]
     );
 
     const user = result.rows[0];
+    if (!user) {
+      return res.status(400).json({ error: 'Email already registered' });
+    }
 
     // Send welcome email
     try {
@@ -216,16 +223,16 @@ app.post('/api/auth/register', async (req, res) => {
         subject: 'Welcome to VitalityTracker! 🎉',
         html: getWelcomeEmailTemplate(user.name, email)
       });
-    } catch (emailError) {
-      console.warn('Welcome email sending failed (non-blocking):', emailError);
+    } catch {
+      console.warn('Welcome email sending failed');
     }
 
     // Create JWT token
     const token = jwt.sign({ userId: user.id, email: user.email }, JWT_SECRET, { expiresIn: '7d', algorithm: 'HS256' });
 
     res.status(201).json({ user, token });
-  } catch (error) {
-    console.error('Register error:', error);
+  } catch {
+    console.error('Register failed');
     res.status(500).json({ error: 'Registration failed' });
   }
 });
@@ -233,7 +240,10 @@ app.post('/api/auth/register', async (req, res) => {
 // Login
 app.post('/api/auth/login', async (req, res) => {
   try {
-    const { email, password } = req.body;
+    const { email, password } = req.body ?? {};
+    if (!validEmail(email) || typeof password !== 'string') {
+      return res.status(401).json({ error: 'Invalid email or password' });
+    }
 
     // Find user
     const result = await query(
@@ -260,8 +270,8 @@ app.post('/api/auth/login', async (req, res) => {
       user: { id: user.id, email: user.email, name: user.name },
       token,
     });
-  } catch (error) {
-    console.error('Login error:', error);
+  } catch {
+    console.error('Login failed');
     res.status(500).json({ error: 'Login failed' });
   }
 });
@@ -269,7 +279,10 @@ app.post('/api/auth/login', async (req, res) => {
 // Forgot Password
 app.post('/api/auth/forgot-password', async (req, res) => {
   try {
-    const { email } = req.body;
+    const { email } = req.body ?? {};
+    if (!validEmail(email)) {
+      return res.json({ message: 'If email exists, a reset link will be sent' });
+    }
 
     // Find user (but don't reveal if email exists)
     const userResult = await query(
@@ -289,7 +302,7 @@ app.post('/api/auth/forgot-password', async (req, res) => {
     // Save reset token
     await query(
       'INSERT INTO password_reset_tokens (user_id, token, expires_at) VALUES ($1, $2, $3)',
-      [user.id, token, expiresAt]
+      [user.id, hashResetToken(token), expiresAt]
     );
 
     // Send email
@@ -301,14 +314,14 @@ app.post('/api/auth/forgot-password', async (req, res) => {
         subject: 'Reset Your VitalityTracker Password',
         html: getResetPasswordEmailTemplate(resetLink)
       });
-    } catch (emailError) {
-      console.warn('Email sending failed (non-blocking):', emailError);
+    } catch {
+      console.warn('Password reset email sending failed');
       // Continue anyway - token is saved in DB
     }
 
     res.json({ message: 'If email exists, a reset link will be sent' });
-  } catch (error) {
-    console.error('Forgot password error:', error);
+  } catch {
+    console.error('Forgot password failed');
     res.status(500).json({ error: 'Failed to process reset request' });
   }
 });
@@ -316,49 +329,40 @@ app.post('/api/auth/forgot-password', async (req, res) => {
 // Reset Password
 app.post('/api/auth/reset-password', async (req, res) => {
   try {
-    const { token, newPassword } = req.body;
+    const { token, newPassword } = req.body ?? {};
 
-    if (!token || !newPassword) {
-      return res.status(400).json({ error: 'Token and password required' });
+    if (typeof token !== 'string' || !/^[a-f0-9]{64}$/.test(token) || !validPassword(newPassword)) {
+      return res.status(400).json({ error: 'Invalid token or password' });
     }
 
-    // Find and validate token
-    const tokenResult = await query(
-      'SELECT * FROM password_reset_tokens WHERE token = $1 AND used = false AND expires_at > NOW()',
-      [token]
+    const hashedPassword = await bcrypt.hash(newPassword, 10);
+    const result = await query(
+      `WITH consumed AS (
+        UPDATE password_reset_tokens
+        SET used = true
+        WHERE token = $2 AND used = false AND expires_at > NOW()
+        RETURNING user_id
+      )
+      UPDATE users SET password = $1
+      WHERE id IN (SELECT user_id FROM consumed)
+      RETURNING id`,
+      [hashedPassword, hashResetToken(token)]
     );
 
-    if (tokenResult.rows.length === 0) {
+    if (result.rows.length === 0) {
       return res.status(400).json({ error: 'Invalid or expired reset token' });
     }
 
-    const resetToken = tokenResult.rows[0];
-
-    // Hash new password
-    const hashedPassword = await bcrypt.hash(newPassword, 10);
-
-    // Update user password
-    await query(
-      'UPDATE users SET password = $1 WHERE id = $2',
-      [hashedPassword, resetToken.user_id]
-    );
-
-    // Mark token as used
-    await query(
-      'UPDATE password_reset_tokens SET used = true WHERE id = $1',
-      [resetToken.id]
-    );
-
     res.json({ message: 'Password reset successfully' });
-  } catch (error) {
-    console.error('Reset password error:', error);
+  } catch {
+    console.error('Reset password failed');
     res.status(500).json({ error: 'Failed to reset password' });
   }
 });
 
 // Middleware to verify JWT
 const verifyToken = (req, res, next) => {
-  const token = req.headers.authorization?.split(' ')[1];
+  const token = /^Bearer ([^\s]+)$/i.exec(req.headers.authorization ?? '')?.[1];
 
   if (!token) {
     return res.status(401).json({ error: 'No token provided' });
@@ -366,6 +370,9 @@ const verifyToken = (req, res, next) => {
 
   try {
     const decoded = jwt.verify(token, JWT_SECRET, { algorithms: ['HS256'] });
+    if (!Number.isSafeInteger(decoded.userId) || decoded.userId < 1 || typeof decoded.exp !== 'number') {
+      return res.status(401).json({ error: 'Invalid token' });
+    }
     req.userId = decoded.userId;
     next();
   } catch (error) {
@@ -382,8 +389,8 @@ app.get('/api/measurements', verifyToken, async (req, res) => {
       [req.userId]
     );
     res.json(result.rows);
-  } catch (error) {
-    console.error('Get measurements error:', error);
+  } catch {
+    console.error('Get measurements failed');
     res.status(500).json({ error: 'Failed to get measurements' });
   }
 });
@@ -398,8 +405,8 @@ app.post('/api/measurements', verifyToken, async (req, res) => {
     );
 
     res.status(201).json(result.rows[0]);
-  } catch (error) {
-    console.error('Create measurement error:', error);
+  } catch {
+    console.error('Create measurement failed');
     res.status(500).json({ error: 'Failed to create measurement' });
   }
 });
@@ -419,8 +426,8 @@ app.put('/api/measurements/:id', verifyToken, async (req, res) => {
     }
 
     res.json(result.rows[0]);
-  } catch (error) {
-    console.error('Update measurement error:', error);
+  } catch {
+    console.error('Update measurement failed');
     res.status(500).json({ error: 'Failed to update measurement' });
   }
 });
@@ -434,8 +441,8 @@ app.get('/api/daily-reports', verifyToken, async (req, res) => {
       [req.userId]
     );
     res.json(result.rows);
-  } catch (error) {
-    console.error('Get daily reports error:', error);
+  } catch {
+    console.error('Get daily reports failed');
     res.status(500).json({ error: 'Failed to get daily reports' });
   }
 });
@@ -465,8 +472,8 @@ app.post('/api/daily-reports', verifyToken, async (req, res) => {
     );
 
     res.status(201).json(result.rows[0]);
-  } catch (error) {
-    console.error('Create daily report error:', error);
+  } catch {
+    console.error('Create daily report failed');
     res.status(500).json({ error: 'Failed to create daily report' });
   }
 });
@@ -475,7 +482,6 @@ app.put('/api/daily-reports/:id', verifyToken, async (req, res) => {
   try {
     const { id } = req.params;
     const { date, steps, calories_consumed, protein_consumed, exercises_done, meals_count, submitted } = req.body;
-    console.log('PUT daily-reports/:id', { id, userId: req.userId, calories_consumed, protein_consumed, meals_count });
 
     // Build update query dynamically based on provided fields
     const updates = [];
@@ -527,10 +533,9 @@ app.put('/api/daily-reports/:id', verifyToken, async (req, res) => {
       return res.status(404).json({ error: 'Daily report not found' });
     }
 
-    console.log('Updated report:', result.rows[0]);
     res.json(result.rows[0]);
-  } catch (error) {
-    console.error('Update daily report error:', error);
+  } catch {
+    console.error('Update daily report failed');
     res.status(500).json({ error: 'Failed to update daily report' });
   }
 });
@@ -543,8 +548,8 @@ app.get('/api/foods', async (req, res) => {
       'SELECT * FROM foods ORDER BY category, name'
     );
     res.json(result.rows);
-  } catch (error) {
-    console.error('Get foods error:', error);
+  } catch {
+    console.error('Get foods failed');
     res.status(500).json({ error: 'Failed to get foods' });
   }
 });
@@ -578,8 +583,8 @@ app.post('/api/feedback', async (req, res) => {
       id: result.rows[0].id,
       message: 'Thank you for your feedback!'
     });
-  } catch (error) {
-    console.error('Feedback error:', error);
+  } catch {
+    console.error('Feedback failed');
     res.status(500).json({ error: 'Failed to submit feedback' });
   }
 });
@@ -599,11 +604,11 @@ async function start() {
     await initializeDatabase();
     console.log('Database initialized successfully');
   } catch (error) {
-    console.error('Failed to initialize database:', error);
+    console.error('Failed to initialize database');
     process.exit(1);
   }
 
-  const server = app.listen(PORT, () => {
+  app.listen(PORT, () => {
     console.log(`API server running on port ${PORT}`);
   });
 
@@ -617,9 +622,11 @@ async function start() {
   });
 }
 
-start().catch((error) => {
-  console.error('Failed to start server:', error);
-  process.exit(1);
-});
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  start().catch(() => {
+    console.error('Failed to start server');
+    process.exitCode = 1;
+  });
+}
 
 export default app;

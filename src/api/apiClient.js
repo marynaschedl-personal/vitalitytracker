@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 /**
  * API Client for VitalityTracker Backend
  * Handles all communication with Express API

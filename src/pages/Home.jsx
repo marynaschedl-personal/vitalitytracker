@@ -1,13 +1,14 @@
 import { useState, useEffect } from "react";
 import { apiClient } from "@/api/apiClient";
 import { useNavigate, useLocation } from "react-router-dom";
-import { Tag, LogOut, Settings, CheckCircle, MessageCircle, X } from "lucide-react";
+import { Tag, LogOut, Settings, MessageCircle, X } from "lucide-react";
 import { useAuth } from "@/lib/AuthContext";
 import { useLanguage } from "@/lib/LanguageContext";
 import DashboardCard from "../components/ui/DashboardCard";
 import ProgressRing from "../components/ui/ProgressRing";
 import MiniChart from "../components/ui/MiniChart";
 import moment from "moment";
+import { nutritionTotals } from "@/lib/nutrition";
 
 // Format number to remove unnecessary decimals
 const formatNumber = (num) => {
@@ -24,7 +25,8 @@ export default function Home() {
   const { logout, user } = useAuth();
   const { t } = useLanguage();
   const [todayReport, setTodayReport] = useState(null);
-  const [measurements, setMeasurements] = useState({});
+  /** @typedef {{current: number, change: number, totalChange: number, goal: number, unit: string, history: number[]}} MeasurementSummary */
+  const [measurements, setMeasurements] = useState(/** @type {Record<string, MeasurementSummary>} */ ({}));
   const [loading, setLoading] = useState(true);
   const [showLogoutMenu, setShowLogoutMenu] = useState(false);
   const [showFeedback, setShowFeedback] = useState(false);
@@ -73,116 +75,53 @@ export default function Home() {
     return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
   }, [location.pathname]);
 
-  // Auto-save daily data and reset at midnight
   useEffect(() => {
-    const scheduleAutoSaveAndReset = () => {
-      const now = new Date();
-      const tomorrow = new Date(now);
-      tomorrow.setDate(tomorrow.getDate() + 1);
-      tomorrow.setHours(0, 0, 0, 0);
+    let timeoutId;
+    let active = true;
 
-      const msUntilMidnight = tomorrow - now;
-
-      const timeoutId = setTimeout(async () => {
-        // Save today's data before resetting
-        await autoSaveTodayData();
-
-        // Reset food and steps for new day
-        resetDailyData();
-
-        // Reload data for new day
-        loadData();
-
-        // Schedule next day's save
-        scheduleAutoSaveAndReset();
-      }, msUntilMidnight);
-
-      return timeoutId;
-    };
-
-    const timeoutId = scheduleAutoSaveAndReset();
-    return () => clearTimeout(timeoutId);
-  }, [todayReport]);
-
-  // Function to auto-save daily data
-  async function autoSaveTodayData() {
-    const today = moment().format("YYYY-MM-DD");
-    try {
-      // Calculate nutrition from localStorage
-      const consumed = localStorage.getItem(`nutrition_${today}`) ? JSON.parse(localStorage.getItem(`nutrition_${today}`)) : {};
-
-      let totalKcal = 0;
-      let totalProt = 0;
-      const FOOD_DATA_MINI = [
-        { id: "a1", kcalPer100: 310, protPer100: 20 },
-        { id: "a2", kcalPer100: 320, protPer100: 12.5 },
-        { id: "a3", kcalPer100: 321, protPer100: 3.3 },
-        { id: "a4", kcalPer100: 240, protPer100: 8 },
-        { id: "a5", kcalPer100: 238, protPer100: 8.4 },
-        { id: "a6", kcalPer100: 330, protPer100: 7.5 },
-        { id: "a7", kcalPer100: 250, protPer100: 8.9 },
-        { id: "a8", kcalPer100: 320, protPer100: 10 },
-        { id: "a9", kcalPer100: 77, protPer100: 0.2 },
-      ];
-
-      Object.entries(consumed).forEach(([foodId, grams]) => {
-        const food = FOOD_DATA_MINI.find(f => f.id === foodId);
-        if (food && grams > 0) {
-          totalKcal += Math.round((food.kcalPer100 * grams) / 100);
-          totalProt += +((food.protPer100 * grams) / 100).toFixed(1);
+    function scheduleDayEnd() {
+      const now = moment();
+      const date = now.format("YYYY-MM-DD");
+      const nextDay = now.clone().add(1, "day").startOf("day");
+      timeoutId = setTimeout(async () => {
+        await submitDay(date);
+        if (active) {
+          loadData();
+          scheduleDayEnd();
         }
-      });
-
-      const mealsCount = Object.values(consumed).filter(g => g > 0).length;
-
-      // Get steps from localStorage
-      const stepsKey = `steps_${today}`;
-      const stepsData = localStorage.getItem(stepsKey) ? JSON.parse(localStorage.getItem(stepsKey)) : {};
-      const stepsCount = stepsData.steps || 0;
-
-      // Check if report exists, update or create
-      const allReports = await apiClient.entities.DailyReport.list();
-      const existingReport = allReports.find((r) => r.date === today);
-
-      if (existingReport) {
-        await apiClient.entities.DailyReport.update(existingReport.id, {
-          date: today,
-          steps: stepsCount,
-          calories_consumed: totalKcal,
-          protein_consumed: totalProt,
-          meals_count: mealsCount,
-          exercises_done: existingReport.exercises_done || 0,
-          submitted: true,
-        });
-      } else {
-        await apiClient.entities.DailyReport.create({
-          date: today,
-          steps: stepsCount,
-          calories_consumed: totalKcal,
-          protein_consumed: totalProt,
-          meals_count: mealsCount,
-          exercises_done: 0,
-          submitted: true,
-        });
-      }
-
-      console.log(`Auto-saved daily report for ${today}`);
-    } catch (error) {
-      console.error('Auto-save error:', error);
+      }, nextDay.diff(now));
     }
-  }
 
-  // Function to reset daily data at midnight
-  function resetDailyData() {
-    const today = moment().format("YYYY-MM-DD");
+    scheduleDayEnd();
+    return () => {
+      active = false;
+      clearTimeout(timeoutId);
+    };
+  }, [user.id]);
 
-    // Clear nutrition data for today
-    localStorage.removeItem(`nutrition_${today}`);
+  async function submitDay(date) {
+    const token = apiClient.getToken();
+    if (!token) return;
+    const nutritionKey = `nutrition_${user.id}_${date}`;
+    const stepsKey = `steps_${user.id}_${date}`;
+    try {
+      const reports = await apiClient.entities.DailyReport.list();
+      if (token !== apiClient.getToken()) return;
+      const report = reports.find((entry) => moment(entry.date).format("YYYY-MM-DD") === date);
+      const draft = localStorage.getItem(nutritionKey);
+      if (!report && !draft) return;
 
-    // Clear steps data for today
-    localStorage.removeItem(`steps_${today}`);
-
-    console.log(`Reset daily data for ${today}`);
+      const updates = draft ? nutritionTotals(JSON.parse(draft)) : {};
+      if (report) {
+        await apiClient.entities.DailyReport.update(report.id, { ...updates, submitted: true });
+      } else {
+        await apiClient.entities.DailyReport.create({ date, ...updates, submitted: true });
+      }
+      localStorage.removeItem(nutritionKey);
+      localStorage.removeItem(stepsKey);
+    } catch (error) {
+      console.error("Could not submit the daily report");
+    }
   }
 
   async function loadData() {
@@ -209,67 +148,10 @@ export default function Home() {
         let todayReport = reports[0];
 
         // Check for unsaved nutrition data in localStorage
-        const nutritionKey = `nutrition_${today}`;
+        const nutritionKey = `nutrition_${user.id}_${today}`;
         const localNutrition = localStorage.getItem(nutritionKey);
         if (localNutrition) {
-          const consumed = JSON.parse(localNutrition);
-          const FOOD_DATA = [
-            { id: "a1", kcalPer100: 240, protPer100: 8.3 },
-            { id: "a2", kcalPer100: 239, protPer100: 6.2 },
-            { id: "a3", kcalPer100: 240, protPer100: 8 },
-            { id: "a4", kcalPer100: 238, protPer100: 8.4 },
-            { id: "a5", kcalPer100: 248, protPer100: 7.9 },
-            { id: "a6", kcalPer100: 238, protPer100: 8.5 },
-            { id: "a7", kcalPer100: 240, protPer100: 7.9 },
-            { id: "a8", kcalPer100: 238, protPer100: 6.2 },
-            { id: "b1", kcalPer100: 402, protPer100: 80.3 },
-            { id: "b2", kcalPer100: 400, protPer100: 80 },
-            { id: "b3", kcalPer100: 403, protPer100: 53.3 },
-            { id: "b4", kcalPer100: 400, protPer100: 42.3 },
-            { id: "b5", kcalPer100: 403, protPer100: 73 },
-            { id: "b6", kcalPer100: 400, protPer100: 47 },
-            { id: "b7", kcalPer100: 313, protPer100: 25.1 },
-            { id: "v1", kcalPer100: 120, protPer100: 21 },
-            { id: "v2", kcalPer100: 120, protPer100: 9 },
-            { id: "g1", kcalPer100: 128, protPer100: 1.6 },
-            { id: "g2", kcalPer100: 135, protPer100: 0 },
-            { id: "g3", kcalPer100: 127, protPer100: 1.1 },
-            { id: "g4", kcalPer100: 133, protPer100: 1.3 },
-            { id: "g5", kcalPer100: 120, protPer100: 0.3 },
-            { id: "g6", kcalPer100: 65, protPer100: 3.6 },
-            { id: "g7", kcalPer100: 115, protPer100: 1 },
-            { id: "d1", kcalPer100: 151, protPer100: 10.3 },
-            { id: "d2", kcalPer100: 156, protPer100: 10.4 },
-            { id: "d3", kcalPer100: 155, protPer100: 10.9 },
-            { id: "d4", kcalPer100: 168, protPer100: 23 },
-            { id: "d5", kcalPer100: 175, protPer100: 10 },
-            { id: "d6", kcalPer100: 198, protPer100: 8.4 },
-            { id: "e1", kcalPer100: 200, protPer100: 2.1 },
-            { id: "e2", kcalPer100: 200, protPer100: 4.7 },
-            { id: "n1", kcalPer100: 60, protPer100: 2.6 },
-            { id: "j1", kcalPer100: 425, protPer100: 4.3 },
-            { id: "j2", kcalPer100: 103, protPer100: 0 },
-            { id: "j3", kcalPer100: 164, protPer100: 0 },
-            { id: "j4", kcalPer100: 110, protPer100: 0 },
-          ];
-
-          let totalKcal = 0;
-          let totalProt = 0;
-          Object.entries(consumed).forEach(([foodId, grams]) => {
-            const food = FOOD_DATA.find(f => f.id === foodId);
-            if (food && grams > 0) {
-              totalKcal += Math.round((food.kcalPer100 * grams) / 100);
-              totalProt += +((food.protPer100 * grams) / 100).toFixed(1);
-            }
-          });
-
-          // Update report with localStorage values
-          todayReport = {
-            ...todayReport,
-            calories_consumed: totalKcal,
-            protein_consumed: totalProt,
-            meals_count: Object.values(consumed).filter(g => g > 0).length,
-          };
+          todayReport = { ...todayReport, ...nutritionTotals(JSON.parse(localNutrition)) };
         }
 
         setTodayReport(todayReport);
@@ -278,11 +160,11 @@ export default function Home() {
       console.error('Error loading daily reports:', error);
     }
 
-    const grouped = {};
+    const grouped = /** @type {Record<string, MeasurementSummary>} */ ({});
     ["weight", "shoulder", "chest", "waist", "hips", "thigh"].forEach((type) => {
       const items = allMeasurements
         .filter((m) => m.type === type)
-        .sort((a, b) => new Date(a.date) - new Date(b.date));
+        .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
       if (items.length > 0) {
         const latest = items[items.length - 1];
         const prev = items.length > 1 ? items[items.length - 2] : null;
