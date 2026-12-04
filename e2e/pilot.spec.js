@@ -99,6 +99,20 @@ test('pilot displays the one-time offer and returns a test signup to checkout', 
   await expect(page.getByRole('button', { name: 'Start test checkout' })).toBeVisible();
 });
 
+test('operations dashboard displays feedback and lets a staff member close it', async ({ page }) => {
+  await page.goto('/login');
+  await page.locator('input[type=email]').fill('browser-operations@example.test');
+  await page.locator('input[type=password]').fill('Synthetic-password');
+  await page.getByRole('button', { name: 'Login', exact: true }).click();
+  await expect(page).toHaveURL('/');
+  await page.goto('/operations');
+  await expect(page.getByRole('heading', { name: 'Operations' })).toBeVisible();
+  await expect(page.getByText('Synthetic browser feedback')).toBeVisible();
+  await page.getByRole('button', { name: 'Close feedback' }).click();
+  await expect(page.getByText(/Closed ·/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Close feedback' })).toHaveCount(0);
+});
+
 test('checkout offers a retry after a transient failure and waits for confirmed access', async ({ page }) => {
   await register(page, 'mobile-checkout-recovery@example.test');
   const headers = { 'Access-Control-Allow-Origin': '*' };

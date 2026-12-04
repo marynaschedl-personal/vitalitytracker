@@ -6,6 +6,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Resend } from 'resend';
 import { query, initializeDatabase } from './db-neon.js';
+import { createOperationsRoutes } from './operations.js';
 import { createPilotCheckout, initializePilotCheckout } from './pilot-checkout.js';
 
 const resend = new Resend(process.env.RESEND_API_KEY);
@@ -602,6 +603,8 @@ app.get('/api/foods', async (req, res) => {
   }
 });
 
+app.use('/api/operations', createOperationsRoutes(verifyToken));
+
 const productEvents = new Set(['pilot_viewed', 'checkout_opened', 'checkout_returned']);
 
 if (process.env.PRODUCT_ANALYTICS_ENABLED === 'true') {
@@ -627,8 +630,11 @@ app.post('/api/feedback', async (req, res) => {
       return res.status(401).json({ error: 'Invalid or expired session' });
     }
 
-    if (!message || message.trim().length === 0) {
-      return res.status(400).json({ error: 'Message is required' });
+    if (typeof message !== 'string' || !message.trim() || message.length > 2000) {
+      return res.status(400).json({ error: 'Feedback must be between 1 and 2000 characters' });
+    }
+    if (rating != null && (!Number.isInteger(rating) || rating < 1 || rating > 5)) {
+      return res.status(400).json({ error: 'Rating must be between 1 and 5' });
     }
 
     const result = await query(

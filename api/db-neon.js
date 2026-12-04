@@ -118,6 +118,11 @@ export async function initializeDatabase() {
       )
     `);
 
+    await query(`ALTER TABLE feedback
+      ADD COLUMN IF NOT EXISTS review_state TEXT NOT NULL DEFAULT 'new',
+      ADD COLUMN IF NOT EXISTS issue_reference UUID,
+      ADD COLUMN IF NOT EXISTS issue_number INTEGER`);
+
     await query(`CREATE TABLE IF NOT EXISTS product_event_counts (
       day DATE NOT NULL,
       event TEXT NOT NULL,
