@@ -84,7 +84,7 @@ export function createPilotCheckout(env = process.env) {
 
       session = await stripe.checkout.sessions.create({
         mode: 'payment',
-        payment_method_types: ['card'],
+        allowed_payment_method_types: ['card'],
         line_items: [{
           quantity: 1,
           price_data: { currency, unit_amount: amount, product_data: { name: 'Vitality Tracker pilot' } },
