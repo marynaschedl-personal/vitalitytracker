@@ -5,8 +5,8 @@ import { Salad, Footprints, Ruler, ArrowRight, Leaf } from 'lucide-react';
 
 const pilotEnabled = import.meta.env.VITE_PILOT_CHECKOUT_ENABLED === 'true';
 const copy = {
-  en: { headline: 'A little more balance, every day.', intro: 'Keep nutrition, movement and personal progress in one simple place. Build a routine that fits your life.', preview: 'Illustrative dashboard', today: 'Today', food: 'Nutrition', steps: 'Steps', movement: 'Movement', progress: 'Your progress', example: 'Example data, not a recommendation.', features: 'Make the everyday easier.', action: 'Create an account', pilot: 'Explore the test pilot', test: 'Test pilot · €19 simulated payment. No real money is collected.', close: 'Small steps. Your own pace.', login: 'Sign in', language: 'Language' },
-  ru: { headline: 'Чуть больше баланса каждый день.', intro: 'Питание, движение и личный прогресс в одном месте. Создайте привычки, которые подходят именно вам.', preview: 'Пример интерфейса', today: 'Сегодня', food: 'Питание', steps: 'Шаги', movement: 'Движение', progress: 'Ваш прогресс', example: 'Пример данных, не рекомендация.', features: 'Упростите каждый день.', action: 'Создать аккаунт', pilot: 'Открыть тестовую версию', test: 'Тестовая версия · имитация платежа €19. Реальные деньги не списываются.', close: 'Маленькие шаги. Ваш темп.', login: 'Войти', language: 'Язык' }
+  en: { headline: 'Know what you eat. Build your own balance.', intro: 'Log food in seconds, see your daily food groups, and follow your nutrition and activity in one simple place.', preview: 'Illustrative dashboard', today: 'Today', food: 'Nutrition', steps: 'Steps', movement: 'Movement', progress: 'Your progress', example: 'Example data, not a recommendation.', features: 'Make the everyday easier.', action: 'Create an account', pilot: 'Explore the test pilot', test: 'Test pilot · €19 simulated payment. No real money is collected.', close: 'Small steps. Your own pace.', login: 'Sign in', language: 'Language' },
+  ru: { headline: 'Знайте, что едите. Найдите свой баланс.', intro: 'Быстро записывайте продукты, следите за группами питания и активностью в одном месте.', preview: 'Пример интерфейса', today: 'Сегодня', food: 'Питание', steps: 'Шаги', movement: 'Движение', progress: 'Ваш прогресс', example: 'Пример данных, не рекомендация.', features: 'Упростите каждый день.', action: 'Создать аккаунт', pilot: 'Открыть тестовую версию', test: 'Тестовая версия · имитация платежа €19. Реальные деньги не списываются.', close: 'Маленькие шаги. Ваш темп.', login: 'Войти', language: 'Язык' }
 };
 
 export default function Landing() {
@@ -38,8 +38,8 @@ export default function Landing() {
               <h2 className="font-serif text-3xl">{c.today}</h2>
               <div className="mt-7 flex items-center justify-between gap-4 border-b border-[#dfe5dc] pb-5"><div><p className="text-sm text-[#52655a]">{c.food}</p><p className="mt-1 text-3xl font-semibold tabular-nums">1,640 <span className="text-sm font-normal">kcal</span></p></div><Salad size={28} aria-hidden="true" /></div>
               <div className="flex items-center justify-between gap-4 border-b border-[#dfe5dc] py-5"><div><p className="text-sm text-[#52655a]">{c.steps}</p><p className="mt-1 text-3xl font-semibold tabular-nums">6,420</p></div><Footprints size={28} aria-hidden="true"/></div>
-              <p className="mt-5 text-sm font-medium">{c.movement}</p>
-              <div className="mt-3 flex h-16 items-end gap-2" aria-hidden="true">{[35,60,45,80,55,90,70].map((h,i)=><div key={i} style={{height:h+'%'}} className="flex-1 rounded-t-md bg-[#8ba78b]"/>)}</div>
+              <p className="mt-5 text-sm font-medium">{lang==="ru"?"Группы продуктов":"Food groups"}</p>
+              <div className="mt-3 space-y-3">{[["Protein","Белки",75],["Vegetables","Овощи",60],["Carbohydrates","Углеводы",85],["Fruit","Фрукты",45]].map(([en,ru,p])=><div key={en}><div className="flex justify-between gap-2 text-xs"><span>{lang==="ru"?ru:en}</span><span>{p}%</span></div><div className="mt-1 h-1.5 rounded-full bg-[#e1e5dc]"><div className="h-full rounded-full bg-[#719378]" style={{width:p+"%"}}/></div></div>)}</div>
               <p className="mt-4 text-xs text-[#52655a]">{c.example}</p>
             </div>
           </div>
