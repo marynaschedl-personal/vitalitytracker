@@ -21,7 +21,7 @@ export default function ForgotPassword() {
     try {
       await apiClient.entities.User.forgotPassword(email);
       setSuccess(true);
-      setEmail('');
+
     } catch (err) {
       setError(t('forgot_error'));
     } finally {
@@ -30,23 +30,25 @@ export default function ForgotPassword() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background px-4">
+    <div className="min-h-screen flex items-center justify-center bg-[#f7f6f0] text-[#23372d] px-4 py-10">
       <div className="max-w-md w-full">
-        <div className="text-center mb-8">
-          <h1 className="text-4xl font-bold text-primary mb-2">{t('forgot_app_name')}</h1>
-          <p className="text-muted-foreground">{t('forgot_title')}</p>
+        <div className="mb-5 text-center"><Link to="/" className="text-sm text-[#294d3a] underline underline-offset-4">Vitality Tracker</Link></div>
+        <div className="text-center mb-6">
+          <h1 className="font-serif text-3xl font-semibold text-[#23372d] mb-2">{t('forgot_app_name')}</h1>
+          <p className="text-[#52655a]">{t('forgot_title')}</p>
         </div>
 
-        <form onSubmit={handleSubmit} className="bg-card border border-border rounded-lg p-6 space-y-4">
+        <form onSubmit={handleSubmit} className="bg-[#fffefa] border border-[#dce4d9] rounded-2xl p-6 sm:p-8 space-y-4">
           {!success ? (
             <>
-              <p className="text-sm text-muted-foreground text-center mb-4">
+              <p className="text-sm text-[#52655a] text-center mb-4">
                 {t('forgot_description')}
               </p>
 
               <div>
-                <label className="block text-sm font-medium text-foreground mb-2">{t('forgot_email_label')}</label>
+                <label className="block text-sm font-medium text-[#23372d] mb-2">{t('forgot_email_label')}</label>
                 <Input
+                className="min-h-11 border-[#cbd6c9] bg-[#fffefa] text-[#23372d] placeholder:text-[#52655a] focus-visible:ring-[#719378] pr-10"
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
@@ -57,12 +59,12 @@ export default function ForgotPassword() {
               </div>
 
               {error && (
-                <div className="p-3 bg-destructive/10 border border-destructive/20 rounded-lg text-sm text-destructive">
+                <div className="p-3 bg-[#fae8e2] border border-[#e7c5b9] rounded-lg text-sm text-[#8b3020]">
                   {error}
                 </div>
               )}
 
-              <Button type="submit" disabled={loading} className="w-full">
+              <Button type="submit" disabled={loading} className="w-full min-h-11 rounded-full bg-[#294d3a] text-white hover:bg-[#183b2a]">
                 {loading ? t('forgot_sending') : t('forgot_button')}
               </Button>
             </>
@@ -74,14 +76,14 @@ export default function ForgotPassword() {
                   {t('forgot_success_message').replace('{email}', email)}
                 </p>
               </div>
-              <Button onClick={() => navigate('/login')} className="w-full">
+              <Button onClick={() => navigate('/login')} className="w-full min-h-11 rounded-full bg-[#294d3a] text-white hover:bg-[#183b2a]">
                 {t('forgot_back_to_login')}
               </Button>
             </div>
           )}
 
-          <div className="text-center text-xs text-muted-foreground mt-4">
-            <Link to="/login" className="text-primary hover:underline font-medium">
+          <div className="text-center text-xs text-[#52655a] mt-4">
+            <Link to="/login" className="text-[#294d3a] hover:underline font-medium">
               {t('forgot_back_to_login')}
             </Link>
           </div>
