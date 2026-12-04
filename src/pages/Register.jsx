@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { useAuth } from '@/lib/AuthContext';
 import { useLanguage } from '@/lib/LanguageContext';
 import { Button } from '@/components/ui/button';
@@ -8,6 +8,8 @@ import { Eye, EyeOff } from 'lucide-react';
 
 export default function Register() {
   const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const returningToPilot = params.get('next') === 'pilot';
   const { register } = useAuth();
   const { t } = useLanguage();
   const [email, setEmail] = useState('');
@@ -49,6 +51,10 @@ export default function Register() {
 
     try {
       await register(email, password);
+      if (returningToPilot) {
+        navigate('/pilot');
+        return;
+      }
       setSuccess(true);
       setTimeout(() => navigate('/'), 2500);
     } catch (err) {
@@ -137,7 +143,7 @@ export default function Register() {
 
             <p className="text-xs text-muted-foreground text-center mt-4">
               {t('register_have_account')}{' '}
-              <Link to="/login" className="text-primary hover:underline font-medium">
+              <Link to={returningToPilot ? '/login?next=pilot' : '/login'} className="text-primary hover:underline font-medium">
                 {t('register_login_link')}
               </Link>
             </p>

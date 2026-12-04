@@ -23,6 +23,7 @@ import Steps from './pages/Steps';
 import Measurements from './pages/Measurements';
 import MeasurementDetail from './pages/MeasurementDetail';
 import Settings from './pages/Settings';
+import Pilot, { pilotPreviewEnabled } from './pages/Pilot';
 
 const AuthenticatedApp = () => {
   const { user, isLoadingAuth, isLoadingPublicSettings, authError } = useAuth();
@@ -40,6 +41,7 @@ const AuthenticatedApp = () => {
   if (!user) {
     return (
       <Routes>
+        {pilotPreviewEnabled && <Route path="/pilot" element={<Pilot />} />}
         <Route path="/" element={<Landing />} />
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
@@ -58,6 +60,7 @@ const AuthenticatedApp = () => {
   // Render the main app
   return (
     <Routes>
+      {pilotPreviewEnabled && <Route path="/pilot" element={<Pilot />} />}
       <Route element={<Layout />}>
         <Route path="/" element={<Home />} />
         <Route path="/racion" element={<Racion />} />
@@ -85,7 +88,7 @@ function App() {
         <QueryClientProvider client={queryClientInstance}>
           <Router>
             <AuthenticatedApp />
-            <Analytics />
+            {!pilotPreviewEnabled && <Analytics />}
           </Router>
           <Toaster />
         </QueryClientProvider>

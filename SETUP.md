@@ -152,3 +152,37 @@ For issues or questions, check:
 3. Component props and state in React DevTools
 
 Enjoy tracking your health! 💪
+
+## €19 pilot checkout (Stripe test mode)
+
+The pilot is off by default. Run the existing isolated tests with `npm test`; the
+Stripe API calls are mocked and the webhook tests use Stripe's real signature
+verification. Run provider acceptance checks on a separate staging frontend and
+API with a dedicated Neon database containing synthetic data only.
+
+1. In the Stripe sandbox, configure a webhook pointing to the staging API at
+   `/api/pilot/webhook`. Subscribe to `checkout.session.completed`,
+   `checkout.session.expired` and `charge.refunded`.
+2. On the staging API, set `PILOT_CHECKOUT_ENABLED=true`, `FRONTEND_URL` to the staging
+   frontend, `STRIPE_SECRET_KEY` to the Stripe sandbox key and
+   `STRIPE_WEBHOOK_SECRET` to the signing secret for that destination. Enter
+   secret values only in staging settings.
+3. To serve the staging website and API on one Render service, set
+   `FRONTEND_URL` to the staging service origin, `VITE_API_URL=/api`, and
+   `VITE_PILOT_CHECKOUT_ENABLED=true` on that service. Build with
+   `npm ci && npm run build` and start with `npm start`. The backend serves the
+   built website when the test-mode backend flag is enabled. Open `/pilot`,
+   create a synthetic account, and start checkout. The server sets the price
+   to EUR 19.00 as a one-time card payment.
+4. In the Stripe sandbox, test return without paying, resume, payment, webhook
+   replay, and a full refund. Verify that access activates only after the
+   payment webhook and is revoked after the full-refund webhook. A partial
+   refund leaves pilot access active. Abandoned checkout remains resumable
+   until the Stripe session expires. After an ambiguous checkout creation
+   older than 23 hours, reconcile the order in Stripe before making changes.
+   Issue refunds through the Stripe sandbox dashboard.
+
+The production service must keep the pilot flags disabled. The paid pilot entry
+point is server-gated and the existing tracking dashboard remains available
+under its current access rules. Before customer use, confirm the paid offer and
+entitlement scope, tax treatment, refund terms, and consumer/privacy disclosures.

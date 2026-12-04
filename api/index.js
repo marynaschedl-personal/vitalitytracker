@@ -3,13 +3,15 @@ import cors from 'cors';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { createHash, randomBytes } from 'node:crypto';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Resend } from 'resend';
 import { query, initializeDatabase } from './db-neon.js';
+import { createPilotCheckout, initializePilotCheckout } from './pilot-checkout.js';
 
 const resend = new Resend(process.env.RESEND_API_KEY);
 
 const app = express();
+const pilotCheckout = createPilotCheckout();
 
 // Middleware
 app.use(cors({
@@ -18,11 +20,14 @@ app.use(cors({
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization']
 }));
-app.use(express.json());
 app.use('/api', (_req, res, next) => {
   res.set('Cache-Control', 'no-store');
   next();
 });
+if (pilotCheckout) {
+  app.post('/api/pilot/webhook', express.raw({ type: 'application/json' }), pilotCheckout.webhook);
+}
+app.use(express.json());
 
 const JWT_SECRET = process.env.JWT_SECRET;
 if (!JWT_SECRET || JWT_SECRET.length < 32) {
@@ -405,6 +410,24 @@ async function verifyToken(req, res, next) {
   next();
 }
 
+if (pilotCheckout) {
+  app.use('/api/pilot', verifyToken, pilotCheckout.routes);
+  app.use('/api/pilot', (error, _req, res, next) => {
+    if (res.headersSent) return next(error);
+    const stripeTypes = [
+      'StripeAuthenticationError', 'StripePermissionError', 'StripeInvalidRequestError',
+      'StripeConnectionError', 'StripeAPIError', 'StripeRateLimitError', 'StripeIdempotencyError',
+    ];
+    const diagnostic = stripeTypes.includes(error.type)
+      ? { provider: 'stripe', type: error.type,
+          status: Number.isInteger(error.statusCode) ? error.statusCode : undefined }
+      : { provider: 'application',
+          sqlState: /^[0-9A-Z]{5}$/.test(error.code ?? '') ? error.code : undefined };
+    console.error('Pilot checkout request failed', diagnostic);
+    res.status(503).json({ error: 'Pilot checkout is temporarily unavailable' });
+  });
+}
+
 // ============ MEASUREMENTS ENDPOINTS ============
 
 app.get('/api/measurements', verifyToken, async (req, res) => {
@@ -614,6 +637,19 @@ app.get('/api/health', (req, res) => {
   res.json({ status: 'ok' });
 });
 
+if (pilotCheckout) {
+  const frontend = fileURLToPath(new URL('../dist/', import.meta.url));
+  const staticFrontend = express.static(frontend);
+  app.use((req, res, next) => {
+    if (req.path === '/api' || req.path.startsWith('/api/')) return next();
+    staticFrontend(req, res, next);
+  });
+  app.get(/^(?!\/api(?:\/|$))\/(?:[^.]*$)/, (req, res, next) => {
+    if (!req.accepts('html')) return next();
+    res.sendFile('index.html', { root: frontend });
+  });
+}
+
 // Start server
 const PORT = process.env.PORT || 3001;
 
@@ -621,6 +657,7 @@ async function start() {
   try {
     console.log('Initializing database...');
     await initializeDatabase();
+    if (pilotCheckout) await initializePilotCheckout();
     console.log('Database initialized successfully');
   } catch (error) {
     console.error('Failed to initialize database');
