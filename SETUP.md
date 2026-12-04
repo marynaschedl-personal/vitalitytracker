@@ -27,12 +27,8 @@ npm run dev
 
 The app will start at `http://localhost:5173`
 
-### 4. Demo Login
-**Demo Credentials:**
-- Email: `demo@example.com`
-- Password: `demo123`
-
-Click Login to access the app.
+### 4. Run isolated API QA
+Use Node.js 24 and run `npm test`. The suite runs the Express routes against in-memory PostgreSQL with synthetic accounts and a mock mail provider.
 
 ## Features
 
@@ -61,7 +57,7 @@ Click Login to access the app.
 ### ✅ Measurements
 - Body measurements by type (weight, chest, waist, etc.)
 - Trend analysis with line charts
-- Historical data with seed examples
+- Account-specific historical data
 - Edit and add new measurements
 
 ### ✅ Responsive Mobile UI

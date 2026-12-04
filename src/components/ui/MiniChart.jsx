@@ -1,6 +1,6 @@
 import { LineChart, Line, YAxis, ResponsiveContainer } from "recharts";
 
-export default function MiniChart({ data, className }) {
+export default function MiniChart({ data, className = "" }) {
   if (!data || data.length < 2) return null;
 
   const chartData = data.map((v, i) => ({ v, i }));

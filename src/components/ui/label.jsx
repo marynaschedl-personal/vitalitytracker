@@ -2,8 +2,8 @@ import { cn } from "@/lib/utils";
 
 export function Label({
   children,
-  htmlFor,
-  className,
+  htmlFor = undefined,
+  className = "",
   ...props
 }) {
   return (
@@ -11,7 +11,7 @@ export function Label({
       htmlFor={htmlFor}
       className={cn(
         "text-sm font-medium text-foreground cursor-pointer",
-        className
+        className = ""
       )}
       {...props}
     >

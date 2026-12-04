@@ -2,7 +2,7 @@ import { createContext, useContext, useState, useEffect } from 'react';
 import { en } from '@/lib/translations/en';
 import { ru } from '@/lib/translations/ru';
 
-const LanguageContext = createContext();
+const LanguageContext = createContext(null);
 
 const translations = { en, ru };
 

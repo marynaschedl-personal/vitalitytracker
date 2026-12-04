@@ -1,6 +1,5 @@
-const CACHE_NAME = 'vitalitytracker-v1.2.1';
-const ASSETS_CACHE = 'vitalitytracker-assets-v1';
-const API_CACHE = 'vitalitytracker-api-v1';
+const CACHE_NAME = 'vitalitytracker-v1.2.2';
+const ASSETS_CACHE = 'vitalitytracker-assets-v2';
 
 // Assets to cache on install
 const PRECACHE_ASSETS = [
@@ -28,13 +27,9 @@ self.addEventListener('activate', (event) => {
     caches.keys().then((cacheNames) => {
       return Promise.all(
         cacheNames
-          .filter((cacheName) => {
-            return (
-              cacheName !== CACHE_NAME &&
-              cacheName !== ASSETS_CACHE &&
-              cacheName !== API_CACHE
-            );
-          })
+          .filter((name) =>
+            name.startsWith('vitalitytracker-') && name !== CACHE_NAME && name !== ASSETS_CACHE
+          )
           .map((cacheName) => {
             console.log('Deleting old cache:', cacheName);
             return caches.delete(cacheName);
@@ -49,26 +44,17 @@ self.addEventListener('fetch', (event) => {
   const { request } = event;
   const url = new URL(request.url);
 
-  // Skip cross-origin requests
-  if (url.origin !== location.origin) {
+  // Private API responses stay outside the service worker cache.
+  if (request.method !== 'GET' || url.origin !== location.origin ||
+      url.pathname === '/api' || url.pathname.startsWith('/api/')) {
     return;
   }
 
-  // API requests - network first, fallback to cache
-  if (url.pathname.includes('/api/')) {
-    event.respondWith(
-      fetch(request)
-        .then((response) => {
-          if (response.ok) {
-            const cache = caches.open(API_CACHE);
-            cache.then((c) => c.put(request, response.clone()));
-          }
-          return response;
-        })
-        .catch(() => {
-          return caches.match(request);
-        })
-    );
+  // Fetch current HTML after deployments. Use the shell only when offline.
+  if (request.mode === 'navigate') {
+    event.respondWith(fetch(request).catch(async () =>
+      (await caches.match('/index.html')) || Response.error()
+    ));
     return;
   }
 

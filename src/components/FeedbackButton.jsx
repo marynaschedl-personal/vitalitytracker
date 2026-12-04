@@ -3,7 +3,6 @@ import { MessageCircle, X } from 'lucide-react';
 import { apiClient } from '@/api/apiClient';
 import { useLanguage } from '@/lib/LanguageContext';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 
 export default function FeedbackButton() {
   const { t } = useLanguage();

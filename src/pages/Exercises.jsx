@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { DashboardCard, ProgressRing } from '@/components/ui';
-import { Plus, Trash2, Clock, X } from 'lucide-react';
+import { Plus, Trash2, X } from 'lucide-react';
 import { useLanguage } from '@/lib/LanguageContext';
 import { apiClient } from '@/api/apiClient';
 import moment from 'moment';
@@ -9,7 +9,7 @@ export default function Exercises() {
   const { t } = useLanguage();
   const [exercises, setExercises] = useState([]);
   const [showAddForm, setShowAddForm] = useState(false);
-  const [newExercise, setNewExercise] = useState({ name: '', sets: 3, reps: 10 });
+  const [newExercise, setNewExercise] = useState({ name: '', sets: '3', reps: '10' });
   const [loading, setLoading] = useState(true);
 
   // Load exercises from daily report
@@ -76,7 +76,7 @@ export default function Exercises() {
     const updated = [...exercises, exercise];
     setExercises(updated);
     saveExercisesToDB(updated);
-    setNewExercise({ name: '', sets: 3, reps: 10 });
+    setNewExercise({ name: '', sets: '3', reps: '10' });
     setShowAddForm(false);
   };
 

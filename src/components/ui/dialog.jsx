@@ -13,12 +13,12 @@ export function Dialog({ open, onOpenChange, children }) {
   );
 }
 
-export function DialogContent({ className, children, ...props }) {
+export function DialogContent({ className = "", children, ...props }) {
   return (
     <div
       className={cn(
         "bg-card border border-border rounded-lg shadow-lg max-w-md w-full p-6",
-        className
+        className = ""
       )}
       onClick={(e) => e.stopPropagation()}
       {...props}
@@ -28,11 +28,11 @@ export function DialogContent({ className, children, ...props }) {
   );
 }
 
-export function DialogHeader({ className, ...props }) {
+export function DialogHeader({ className = "", ...props }) {
   return <div className={cn("mb-4", className)} {...props} />;
 }
 
-export function DialogTitle({ className, ...props }) {
+export function DialogTitle({ className = "", ...props }) {
   return <h2 className={cn("text-lg font-bold text-foreground", className)} {...props} />;
 }
 
