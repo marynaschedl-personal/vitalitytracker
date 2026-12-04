@@ -94,10 +94,6 @@ export function createPilotCheckout(env = process.env) {
         success_url: new URL('?checkout=returned', pilotUrl).href,
         cancel_url: new URL('?checkout=cancelled', pilotUrl).href,
       }, { idempotencyKey: `pilot-${order.id}` });
-
-      await query(`UPDATE pilot_orders SET stripe_session_id = $1
-        WHERE id = $2 AND (stripe_session_id IS NULL OR stripe_session_id = $1)`,
-      [session.id, order.id]);
     }
 
     return session;
@@ -109,20 +105,27 @@ export function createPilotCheckout(env = process.env) {
     for (let attempt = 0; attempt < 2; attempt++) {
       const order = await getOrCreateOrder(req.userId);
       if (!order || order.state !== 'pending') {
-        return res.status(409).json({ error: 'A pilot purchase already exists or is changing state' });
+        return res.status(409).json({ error: 'A pilot purchase already exists or is changing state', code: 'checkout_status_changed' });
       }
 
       const session = await getCheckoutSession(order);
-      if (!session) return res.status(409).json({ error: 'Checkout needs reconciliation' });
-      if (session.livemode !== false || session.metadata?.pilotOrderId !== order.id) {
+      if (!session) {
+        return res.status(409).json({ error: 'Checkout needs reconciliation', code: 'checkout_reconciliation_required' });
+      }
+      if (session.livemode !== false || session.mode !== 'payment' || session.metadata?.pilotOrderId !== order.id) {
         return res.status(503).json({ error: 'Pilot checkout is temporarily unavailable' });
+      }
+      if (!order.stripe_session_id) {
+        await query(`UPDATE pilot_orders SET stripe_session_id = $1
+          WHERE id = $2 AND (stripe_session_id IS NULL OR stripe_session_id = $1)`,
+        [session.id, order.id]);
       }
       if (session.status === 'expired') {
         await expireOrder(order.id, session.id);
         continue;
       }
       if (session.status !== 'open' || !session.url) {
-        return res.status(409).json({ error: 'Checkout is awaiting payment confirmation' });
+        return res.status(409).json({ error: 'Checkout is awaiting payment confirmation', code: 'checkout_awaiting_confirmation' });
       }
       return res.json({ url: session.url });
     }
