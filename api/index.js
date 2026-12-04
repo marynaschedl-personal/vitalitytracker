@@ -26,7 +26,10 @@ app.use((req, res, next) => {
 });
 
 
-const JWT_SECRET = process.env.JWT_SECRET || 'your-secret-key-change-in-production';
+const JWT_SECRET = process.env.JWT_SECRET;
+if (!JWT_SECRET || JWT_SECRET.length < 32) {
+  throw new Error('JWT_SECRET must be configured with at least 32 characters');
+}
 
 // Email Templates (Outlook-compatible)
 function getWelcomeEmailTemplate(name, email) {
@@ -218,7 +221,7 @@ app.post('/api/auth/register', async (req, res) => {
     }
 
     // Create JWT token
-    const token = jwt.sign({ userId: user.id, email: user.email }, JWT_SECRET);
+    const token = jwt.sign({ userId: user.id, email: user.email }, JWT_SECRET, { expiresIn: '7d', algorithm: 'HS256' });
 
     res.status(201).json({ user, token });
   } catch (error) {
@@ -251,7 +254,7 @@ app.post('/api/auth/login', async (req, res) => {
     }
 
     // Create JWT token
-    const token = jwt.sign({ userId: user.id, email: user.email }, JWT_SECRET);
+    const token = jwt.sign({ userId: user.id, email: user.email }, JWT_SECRET, { expiresIn: '7d', algorithm: 'HS256' });
 
     res.json({
       user: { id: user.id, email: user.email, name: user.name },
@@ -362,7 +365,7 @@ const verifyToken = (req, res, next) => {
   }
 
   try {
-    const decoded = jwt.verify(token, JWT_SECRET);
+    const decoded = jwt.verify(token, JWT_SECRET, { algorithms: ['HS256'] });
     req.userId = decoded.userId;
     next();
   } catch (error) {
@@ -555,7 +558,7 @@ app.post('/api/feedback', async (req, res) => {
       (() => {
         try {
           const token = req.headers.authorization.split(' ')[1];
-          const decoded = jwt.verify(token, JWT_SECRET);
+          const decoded = jwt.verify(token, JWT_SECRET, { algorithms: ['HS256'] });
           return decoded.userId;
         } catch {
           return null;
