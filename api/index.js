@@ -188,6 +188,13 @@ function validPassword(password) {
   return typeof password === 'string' && password.length >= 8 && Buffer.byteLength(password) <= 72;
 }
 
+function signSession(user) {
+  return jwt.sign({ userId: user.id, sessionVersion: user.session_version }, JWT_SECRET, {
+    expiresIn: '7d',
+    algorithm: 'HS256',
+  });
+}
+
 function hashResetToken(token) {
   return createHash('sha256').update(token).digest('hex');
 }
@@ -206,14 +213,16 @@ app.post('/api/auth/register', async (req, res) => {
 
     // Create user
     const result = await query(
-      'INSERT INTO users (email, password, name, created_at) VALUES ($1, $2, $3, NOW()) ON CONFLICT (email) DO NOTHING RETURNING id, email, name',
+      'INSERT INTO users (email, password, name, created_at) VALUES ($1, $2, $3, NOW()) ON CONFLICT (email) DO NOTHING RETURNING id, email, name, session_version',
       [email, hashedPassword, name || email.split('@')[0]]
     );
 
-    const user = result.rows[0];
-    if (!user) {
+    const account = result.rows[0];
+    if (!account) {
       return res.status(400).json({ error: 'Email already registered' });
     }
+
+    const user = { id: account.id, email: account.email, name: account.name };
 
     // Send welcome email
     try {
@@ -228,7 +237,7 @@ app.post('/api/auth/register', async (req, res) => {
     }
 
     // Create JWT token
-    const token = jwt.sign({ userId: user.id, email: user.email }, JWT_SECRET, { expiresIn: '7d', algorithm: 'HS256' });
+    const token = signSession(account);
 
     res.status(201).json({ user, token });
   } catch {
@@ -247,7 +256,7 @@ app.post('/api/auth/login', async (req, res) => {
 
     // Find user
     const result = await query(
-      'SELECT id, email, name, password FROM users WHERE email = $1',
+      'SELECT id, email, name, password, session_version FROM users WHERE email = $1',
       [email]
     );
 
@@ -264,7 +273,7 @@ app.post('/api/auth/login', async (req, res) => {
     }
 
     // Create JWT token
-    const token = jwt.sign({ userId: user.id, email: user.email }, JWT_SECRET, { expiresIn: '7d', algorithm: 'HS256' });
+    const token = signSession(user);
 
     res.json({
       user: { id: user.id, email: user.email, name: user.name },
@@ -286,7 +295,7 @@ app.post('/api/auth/forgot-password', async (req, res) => {
 
     // Find user (but don't reveal if email exists)
     const userResult = await query(
-      'SELECT id, email FROM users WHERE email = $1',
+      'SELECT id, email, session_version FROM users WHERE email = $1',
       [email]
     );
 
@@ -301,8 +310,8 @@ app.post('/api/auth/forgot-password', async (req, res) => {
 
     // Save reset token
     await query(
-      'INSERT INTO password_reset_tokens (user_id, token, expires_at) VALUES ($1, $2, $3)',
-      [user.id, hashResetToken(token), expiresAt]
+      'INSERT INTO password_reset_tokens (user_id, token, expires_at, session_version) VALUES ($1, $2, $3, $4)',
+      [user.id, hashResetToken(token), expiresAt, user.session_version]
     );
 
     // Send email
@@ -341,11 +350,12 @@ app.post('/api/auth/reset-password', async (req, res) => {
         UPDATE password_reset_tokens
         SET used = true
         WHERE token = $2 AND used = false AND expires_at > NOW()
-        RETURNING user_id
+        RETURNING user_id, session_version
       )
-      UPDATE users SET password = $1
-      WHERE id IN (SELECT user_id FROM consumed)
-      RETURNING id`,
+      UPDATE users SET password = $1, session_version = users.session_version + 1
+      FROM consumed
+      WHERE users.id = consumed.user_id AND users.session_version = consumed.session_version
+      RETURNING users.id`,
       [hashedPassword, hashResetToken(token)]
     );
 
@@ -360,25 +370,40 @@ app.post('/api/auth/reset-password', async (req, res) => {
   }
 });
 
-// Middleware to verify JWT
-const verifyToken = (req, res, next) => {
-  const token = /^Bearer ([^\s]+)$/i.exec(req.headers.authorization ?? '')?.[1];
+async function sessionUserId(authorization) {
+  const token = /^Bearer ([^\s]+)$/i.exec(authorization ?? '')?.[1];
+  if (!token) return null;
 
-  if (!token) {
-    return res.status(401).json({ error: 'No token provided' });
-  }
-
+  let decoded;
   try {
-    const decoded = jwt.verify(token, JWT_SECRET, { algorithms: ['HS256'] });
-    if (!Number.isSafeInteger(decoded.userId) || decoded.userId < 1 || typeof decoded.exp !== 'number') {
-      return res.status(401).json({ error: 'Invalid token' });
-    }
-    req.userId = decoded.userId;
-    next();
-  } catch (error) {
-    res.status(401).json({ error: 'Invalid token' });
+    decoded = jwt.verify(token, JWT_SECRET, { algorithms: ['HS256'] });
+  } catch {
+    return null;
   }
-};
+
+  const version = decoded.sessionVersion ?? 0;
+  if (!Number.isSafeInteger(decoded.userId) || decoded.userId < 1 ||
+      typeof decoded.exp !== 'number' || !Number.isSafeInteger(version) || version < 0) {
+    return null;
+  }
+  const account = await query('SELECT id FROM users WHERE id = $1 AND session_version = $2', [
+    decoded.userId, version,
+  ]);
+  return account.rows[0]?.id ?? null;
+}
+
+async function verifyToken(req, res, next) {
+  let userId;
+  try {
+    userId = await sessionUserId(req.headers.authorization);
+  } catch {
+    console.error('Session verification unavailable');
+    return res.status(503).json({ error: 'Session verification unavailable' });
+  }
+  if (!userId) return res.status(401).json({ error: 'Invalid or expired session' });
+  req.userId = userId;
+  next();
+}
 
 // ============ MEASUREMENTS ENDPOINTS ============
 
@@ -559,16 +584,10 @@ app.get('/api/foods', async (req, res) => {
 app.post('/api/feedback', async (req, res) => {
   try {
     const { message, rating } = req.body;
-    const userId = req.headers.authorization ?
-      (() => {
-        try {
-          const token = req.headers.authorization.split(' ')[1];
-          const decoded = jwt.verify(token, JWT_SECRET, { algorithms: ['HS256'] });
-          return decoded.userId;
-        } catch {
-          return null;
-        }
-      })() : null;
+    const userId = await sessionUserId(req.headers.authorization);
+    if (req.headers.authorization && !userId) {
+      return res.status(401).json({ error: 'Invalid or expired session' });
+    }
 
     if (!message || message.trim().length === 0) {
       return res.status(400).json({ error: 'Message is required' });

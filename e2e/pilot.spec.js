@@ -65,3 +65,17 @@ test('manifest and service worker load on the mobile viewport', async ({ page })
     (await navigator.serviceWorker.getRegistration())?.active?.state
   )).toBe('activated');
 });
+
+test('an expired or revoked session returns the mobile user to sign-in', async ({ page }) => {
+  await register(page, 'mobile-expired@example.test');
+  await page.route('http://127.0.0.1:3100/api/daily-reports*', (route) =>
+    route.fulfill({
+      status: 401,
+      json: { error: 'Invalid or expired session' },
+      headers: { 'Access-Control-Allow-Origin': '*' },
+    })
+  );
+  await page.goto('/steps');
+  await expect(page).toHaveURL('/login');
+  await expect(page.locator('input[type=email]')).toHaveValue('');
+});
