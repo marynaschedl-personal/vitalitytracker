@@ -1,215 +1,73 @@
 import { useState, useEffect } from "react";
 import { apiClient } from "@/api/apiClient";
 import { useNavigate, useParams } from "react-router-dom";
-import { useAuth } from "@/lib/AuthContext";
 import { useLanguage } from "@/lib/LanguageContext";
-import { ArrowLeft, X, Plus } from "lucide-react";
-import DashboardCard from "@/components/ui/DashboardCard";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { LineChart, Line, XAxis, YAxis, ResponsiveContainer, Tooltip } from "recharts";
 import moment from "moment";
 
-const getTypeLabels = (t) => ({
-  weight: t('measurements_weight'),
-  shoulder: t('measurements_shoulder'),
-  chest: t('measurements_chest'),
-  waist: t('measurements_waist'),
-  hips: t('measurements_hip'),
-  thigh: t('measurements_thigh'),
-});
+const labels={weight:"measurements_weight",shoulder:"measurements_shoulder",chest:"measurements_chest",waist:"measurements_waist",hips:"measurements_hip",thigh:"measurements_thigh"};
+const num=n=>Number(n).toLocaleString(undefined,{maximumFractionDigits:1});
+const delta=n=>(n>0?"+":"")+num(n);
 
-const typeUnits = {
-  weight: "kg",
-  shoulder: "cm",
-  chest: "cm",
-  waist: "cm",
-  hips: "cm",
-  thigh: "cm",
-};
-
-export default function MeasurementDetail() {
-  const { type } = useParams();
-  const navigate = useNavigate();
-  const { user } = useAuth();
-  const { t } = useLanguage();
-  const typeLabels = getTypeLabels(t);
-  const [measurements, setMeasurements] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [showEdit, setShowEdit] = useState(false);
-  const [valueInput, setValueInput] = useState("");
-  const [goalInput, setGoalInput] = useState("");
-
-  useEffect(() => { loadAndSeed(); }, [type]);
-
-  async function loadAndSeed() {
-    setLoading(true);
-    loadData();
-  }
-
-  async function loadData() {
-    try {
-      const all = await apiClient.entities.Measurement.list();
-      // Filter by type on frontend since API returns all measurements
-      const filtered = all.filter((m) => m.type === type);
-      setMeasurements(filtered.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()));
-    } catch (error) {
-      console.error('Error loading measurements:', error);
-      setMeasurements([]);
-    }
-    setLoading(false);
-  }
-
-  async function addMeasurement() {
-    const value = Number(valueInput);
-    if (!value) return;
-    try {
-      const payload = {
-        type,
-        value,
-        unit: typeUnits[type],
-        date: moment().format("YYYY-MM-DD"),
-      };
-      if (goalInput) {
-        payload.goal_value = Number(goalInput);
-      }
+export default function MeasurementDetail(){
+  const {type}=useParams();
+  const navigate=useNavigate();
+  const {t,lang}=useLanguage();
+  const tr=(en,ru)=>lang==="ru"?ru:en;
+  const [measurements,setMeasurements]=useState([]);
+  const [loading,setLoading]=useState(true);
+  const [loadError,setLoadError]=useState(false);
+  const [attempt,setAttempt]=useState(0);
+  const [showForm,setShowForm]=useState(true);
+  const [valueInput,setValueInput]=useState("");
+  const [goalInput,setGoalInput]=useState("");
+  const [saving,setSaving]=useState(false);
+  const [saveError,setSaveError]=useState("");
+  const unit=type==="weight"?"kg":"cm",label=t(labels[type]||"measurements_title");
+  useEffect(()=>{
+    let active=true;
+    setLoading(true);setLoadError(false);setMeasurements([]);setValueInput("");setGoalInput("");setShowForm(true);setSaveError("");
+    if(!Object.hasOwn(labels,type)){setLoading(false);return;}
+    apiClient.entities.Measurement.list().then(data=>{
+      if(!active)return;
+      if(!Array.isArray(data))throw new Error("Invalid measurements");
+      setMeasurements(data.filter(m=>m.type===type&&(m.unit==null||m.unit===unit)&&m.value!==null&&Number.isFinite(Number(m.value))&&Number(m.value)>0&&moment(m.date).isValid()).sort((a,b)=>new Date(a.date)-new Date(b.date)));
+    }).catch(()=>{if(active)setLoadError(true);}).finally(()=>{if(active)setLoading(false);});
+    return ()=>{active=false;};
+  },[type,attempt,unit]);
+  const latest=measurements.at(-1),first=measurements[0],previous=measurements.at(-2);
+  const goal=[...measurements].reverse().find(m=>Number(m.goal_value)>0)?.goal_value;
+  const value=Number(valueInput),newGoal=Number(goalInput);
+  const valid=valueInput.trim()!==""&&Number.isFinite(value)&&value>0&&(!goalInput.trim()||(Number.isFinite(newGoal)&&newGoal>0));
+  async function addMeasurement(e){
+    e.preventDefault();
+    if(!valid||saving||loading||loadError||!Object.hasOwn(labels,type))return;
+    setSaving(true);setSaveError("");
+    try{
+      const payload={type,value,unit,date:moment().format("YYYY-MM-DD")};
+      if(!latest&&goalInput.trim())payload.goal_value=newGoal;
       await apiClient.entities.Measurement.create(payload);
-      setShowEdit(false);
-      setValueInput("");
-      setGoalInput("");
-      await loadData();
-    } catch (error) {
-      console.error('Error adding measurement:', error);
-      alert(t('measurement_detail_error'));
-    }
+      setValueInput("");setGoalInput("");setAttempt(a=>a+1);
+    }catch{setSaveError(tr("Could not confirm the save. Check your history before retrying.","Не удалось подтвердить сохранение. Проверьте историю перед повтором."));}
+    finally{setSaving(false);}
   }
-
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center h-screen">
-        <div className="w-8 h-8 border-4 border-muted border-t-primary rounded-full animate-spin" />
-      </div>
-    );
-  }
-
-  const unit = typeUnits[type] || "cm";
-  const label = typeLabels[type] || type;
-  const latest = measurements.length > 0 ? measurements[measurements.length - 1] : null;
-  const first = measurements.length > 0 ? measurements[0] : null;
-  const totalChange = latest && first ? latest.value - first.value : 0;
-  const avgChange = measurements.length > 1 ? totalChange / (measurements.length - 1) : 0;
-
-  const chartData = measurements.map((m) => ({
-    date: moment(m.date).format("DD MMM"),
-    value: m.value,
-  }));
-
-  return (
-    <div className="px-4 pt-6">
-      <div className="flex items-center justify-between mb-6">
-        <div className="flex items-center gap-3">
-          <button onClick={() => navigate("/measurements")} className="text-muted-foreground">
-            <ArrowLeft className="w-5 h-5" />
-          </button>
-          <h1 className="text-xl font-bold">{label}</h1>
-        </div>
-        <button onClick={() => { setValueInput(""); setGoalInput(""); setShowEdit(true); }} className="text-primary font-medium text-sm">
-          {t('measurement_detail_edit')}
-        </button>
-      </div>
-
-      {latest ? (
-        <div className="space-y-3">
-          <DashboardCard>
-            <p className="font-semibold">{t('measurement_detail_total_change')}</p>
-            <p className="text-xs text-muted-foreground">{t('measurement_detail_change_desc')}</p>
-            <p className="text-4xl font-bold mt-3">{totalChange > 0 ? "+" : ""}{totalChange.toFixed(1)} {unit}</p>
-            <p className="text-sm text-muted-foreground mt-1">{t('measurement_detail_from_to').replace('{N}', first.value).replace('{unit}', unit).replace('{N}', latest.value)}</p>
-            {latest.goal_value && <p className="text-sm text-muted-foreground">{t('measurement_detail_goal').replace('{N}', latest.goal_value).replace('{unit}', unit)}</p>}
-          </DashboardCard>
-
-          <DashboardCard>
-            <p className="font-semibold">{t('measurement_detail_avg_change')}</p>
-            <p className="text-xs text-muted-foreground">{t('measurement_detail_avg_desc')}</p>
-            <p className="text-4xl font-bold mt-3">{avgChange > 0 ? "+" : ""}{avgChange.toFixed(1)} {unit}</p>
-            <p className="text-sm text-muted-foreground mt-1">{t('measurement_detail_per_measurement')}</p>
-          </DashboardCard>
-
-          <DashboardCard>
-            <p className="font-semibold">{t('measurement_detail_history').replace('{label}', label)}</p>
-            <p className="text-xs text-muted-foreground mb-4">{t('measurement_detail_history_desc')}</p>
-            <div className="h-48">
-              <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={chartData}>
-                  <XAxis dataKey="date" tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 10 }} axisLine={false} tickLine={false} interval="preserveStartEnd" />
-                  <YAxis tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 10 }} axisLine={false} tickLine={false} width={45} domain={["dataMin - 2", "dataMax + 2"]} />
-                  <Tooltip
-                    contentStyle={{ background: "hsl(var(--card))", border: "1px solid hsl(var(--border))", borderRadius: "8px", color: "hsl(var(--foreground))" }}
-                    formatter={(v) => [`${v} ${unit}`, label]}
-                  />
-                  <Line type="monotone" dataKey="value" stroke="hsl(var(--foreground))" strokeWidth={2} dot={{ fill: "hsl(var(--foreground))", r: 4 }} />
-                </LineChart>
-              </ResponsiveContainer>
-            </div>
-          </DashboardCard>
-        </div>
-      ) : (
-        <DashboardCard className="text-center py-12">
-          <p className="text-muted-foreground">{t('measurement_detail_no_measurements')}</p>
-          <Button className="mt-4" onClick={() => setShowEdit(true)}>{t('measurement_detail_add_first')}</Button>
-        </DashboardCard>
-      )}
-
-      <Dialog open={showEdit} onOpenChange={setShowEdit}>
-        <DialogContent className="bg-card border-border">
-          <DialogHeader className="flex items-center justify-between">
-            <DialogTitle>
-              {measurements.length === 0 ? t('measurement_detail_baseline_title') : t('measurement_detail_progress_title')}
-            </DialogTitle>
-            <button
-              onClick={() => setShowEdit(false)}
-              className="text-muted-foreground hover:text-foreground transition-colors"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          </DialogHeader>
-          <div className="space-y-4">
-            {measurements.length > 0 && (
-              <div className="bg-secondary rounded-lg p-3">
-                <p className="text-xs text-muted-foreground">
-                  {t('measurement_detail_last_measured')
-                    .replace('{value}', latest.value)
-                    .replace('{unit}', unit)
-                    .replace('{date}', moment(latest.date).format('DD MMM'))}
-                </p>
-              </div>
-            )}
-            <div>
-              <Label>{t('measurement_detail_value_label').replace('{unit}', unit)}</Label>
-              <Input type="number" value={valueInput} onChange={(e) => setValueInput(e.target.value)} placeholder={t('measurement_detail_value_placeholder').replace('{unit}', unit)} className="bg-secondary border-border" />
-            </div>
-            {measurements.length === 0 && (
-              <div>
-                <Label>{t('measurement_detail_goal_label').replace('{unit}', unit)}</Label>
-                <Input type="number" value={goalInput} onChange={(e) => setGoalInput(e.target.value)} placeholder={t('measurement_detail_goal_placeholder')} className="bg-secondary border-border" />
-              </div>
-            )}
-            <Button onClick={addMeasurement} className="w-full" disabled={!valueInput}>{t('save')}</Button>
-          </div>
-        </DialogContent>
-      </Dialog>
-
-      {/* Update Measurement FAB */}
-      <button
-        onClick={() => setShowEdit(true)}
-        className="fixed bottom-24 right-6 bg-primary text-primary-foreground rounded-full px-4 py-3 shadow-lg flex items-center gap-2 text-sm font-medium hover:bg-primary/90 active:scale-95 transition-all z-40"
-        title={t('measurement_detail_edit')}
-      >
-        <Plus className="w-4 h-4" />
-        {t('measurement_detail_edit')}
-      </button>
-    </div>
-  );
+  return <section className="min-h-screen bg-[#f7f6f0] px-4 py-6 text-[#23372d] sm:px-7"><div className="mx-auto max-w-3xl">
+    <button type="button" onClick={()=>navigate("/measurements")} className="mb-4 text-sm text-[#52655a] underline underline-offset-4">{tr("← All measurements","← Все измерения")}</button>
+    <h1 className="mb-5 font-serif text-3xl sm:text-4xl">{label}</h1>
+    {!Object.hasOwn(labels,type)?<p>{tr("Unknown measurement.","Неизвестный тип измерения.")}</p>:loading?<p role="status" className="rounded-2xl bg-[#fffefa] p-5">{tr("Loading measurements…","Загрузка измерений…")}</p>:loadError?<div role="alert" className="rounded-2xl bg-[#fffefa] p-5"><p>{tr("Could not load measurements.","Не удалось загрузить измерения.")}</p><button className="mt-2 underline" onClick={()=>setAttempt(a=>a+1)}>{tr("Retry","Повторить")}</button></div>:<>
+    <section className="rounded-2xl bg-[#fffefa] p-4 sm:p-6">
+      <p className="text-sm text-[#52655a]">{tr("Latest entry","Последняя запись")}</p>
+      <div className="mt-2 flex items-baseline gap-2"><p className="text-4xl font-semibold tabular-nums">{latest?num(latest.value):"—"}</p><span>{unit}</span></div>
+      {latest&&<p className="mt-1 text-xs text-[#52655a]">{moment(latest.date).format("DD MMM YYYY")}</p>}
+      {latest&&<div className="mt-5 grid grid-cols-2 gap-3 border-t border-[#dce4d9] pt-4"><div><p className="text-xs text-[#52655a]">{tr("Since last entry","С прошлой записи")}</p><p className="mt-1 text-lg font-medium">{previous?delta(Number(latest.value)-Number(previous.value))+" "+unit:"—"}</p></div><div><p className="text-xs text-[#52655a]">{tr("Since first entry","С первой записи")}</p><p className="mt-1 text-lg font-medium">{measurements.length>1?delta(Number(latest.value)-Number(first.value))+" "+unit:"—"}</p></div></div>}
+      {goal&&<p className="mt-3 text-sm text-[#52655a]">{tr("Recorded goal","Сохранённая цель")}: {num(goal)} {unit}</p>}
+      {measurements.length>=2?<div className="mt-5 h-48 min-w-0"><ResponsiveContainer width="100%" height="100%"><LineChart data={measurements.map(m=>({date:moment(m.date).format("DD MMM"),value:Number(m.value)}))} margin={{top:8,right:12,bottom:0,left:0}}><XAxis dataKey="date" tick={{fill:"#52655a",fontSize:10}} axisLine={false} tickLine={false} interval="preserveStartEnd"/><YAxis width={42} tick={{fill:"#52655a",fontSize:10}} axisLine={false} tickLine={false} domain={["dataMin - 0.5","dataMax + 0.5"]}/><Tooltip formatter={v=>[num(v)+" "+unit,label]}/><Line dataKey="value" type="linear" stroke="#547c60" strokeWidth={2} dot={{r:3}} isAnimationActive={false}/></LineChart></ResponsiveContainer></div>:<p className="mt-4 text-sm text-[#52655a]">{tr("Your trend will appear after two entries.","Динамика появится после двух записей.")}</p>}
+    </section>
+    <section className="mt-5 rounded-2xl border border-[#dce4d9] bg-[#fffefa] p-4 sm:p-6">
+      <div className="flex items-center justify-between"><h2 className="font-semibold">{tr("Add measurement","Добавить измерение")}</h2><button type="button" aria-expanded={showForm} onClick={()=>setShowForm(v=>!v)} className="text-sm underline">{showForm?tr("Hide","Скрыть"):tr("Open","Открыть")}</button></div>
+      {showForm&&<form onSubmit={addMeasurement} className="mt-4 space-y-3"><label htmlFor="measurement-value" className="block text-sm text-[#52655a]">{tr("Today's value","Сегодняшнее значение")}</label><div className="flex items-center gap-2"><input id="measurement-value" type="number" inputMode="decimal" min="0.01" step="any" value={valueInput} onChange={e=>setValueInput(e.target.value)} className="min-h-12 min-w-0 flex-1 rounded-lg border border-[#cbd6c9] bg-[#fffefa] px-3 text-xl tabular-nums" required/><span>{unit}</span></div>{!latest&&<><label htmlFor="measurement-goal" className="block text-sm text-[#52655a]">{tr("Personal goal (optional)","Личная цель (необязательно)")}</label><div className="flex items-center gap-2"><input id="measurement-goal" type="number" inputMode="decimal" min="0.01" step="any" value={goalInput} onChange={e=>setGoalInput(e.target.value)} className="min-h-11 min-w-0 flex-1 rounded-lg border border-[#cbd6c9] bg-[#fffefa] px-3"/><span>{unit}</span></div></>}{saveError&&<p role="alert" className="text-sm text-red-800">{saveError}</p>}<button type="submit" disabled={!valid||saving} className="min-h-11 w-full rounded-full bg-[#294d3a] px-4 font-medium text-white disabled:opacity-50">{saving?tr("Saving…","Сохранение…"):tr("Save measurement","Сохранить")}</button></form>}
+    </section>
+    <section className="mt-6"><h2 className="mb-2 font-semibold">{tr("History","История")}</h2>{!latest?<p className="text-sm text-[#52655a]">{tr("No entries yet.","Записей пока нет.")}</p>:<div className="border-t border-[#dce4d9]">{[...measurements].reverse().map((m,i)=><div key={m.id||i} className="flex items-center justify-between gap-3 border-b border-[#dce4d9] py-3 text-sm"><span className="text-[#52655a]">{moment(m.date).format("DD MMM YYYY")}</span><span className="font-medium tabular-nums">{num(m.value)} {unit}</span></div>)}</div>}</section>
+    </>}
+  </div></section>;
 }

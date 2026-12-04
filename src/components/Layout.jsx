@@ -12,7 +12,7 @@ export default function Layout() {
     pathname.startsWith("/measurements/");
 
   return (
-    <div className="min-h-screen bg-background max-w-lg mx-auto relative">
+    <div className="min-h-screen bg-[#f7f6f0] mx-auto relative max-w-5xl">
       <main className="pb-20">
         <Outlet />
       </main>

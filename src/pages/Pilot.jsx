@@ -70,11 +70,12 @@ export default function Pilot() {
   }
 
   return (
-    <main className="mx-auto max-w-lg space-y-5 px-6 py-12">
-      <Link to="/" className="text-sm underline">Vitality Tracker</Link>
-      <h1 className="text-3xl font-semibold">Vitality Tracker pilot</h1>
-      <p>€19 one-time payment</p>
-      <p>This is a test checkout. Use a Stripe test card. No real payment is collected.</p>
+    <main className="min-h-screen bg-[#f7f6f0] px-5 py-10 text-[#23372d] sm:py-16">
+      <div className="mx-auto max-w-lg space-y-5 rounded-[2rem] border border-[#cbd6c9] bg-[#fffefa] p-6 sm:p-10">
+      <Link to="/" className="text-sm font-semibold text-[#294d3a] underline underline-offset-4">Vitality Tracker</Link>
+      <h1 className="font-serif text-4xl tracking-tight">Vitality Tracker pilot</h1>
+      <p className="text-2xl font-semibold tabular-nums">€19 <span className="text-sm font-normal">one-time payment</span></p>
+      <p className="rounded-xl bg-[#e6ede1] p-4 text-sm leading-relaxed">This is a test checkout. Use a Stripe test card. No real payment is collected.</p>
       {!user && (
         <div className="flex gap-4">
           <Link className="underline" to="/login?next=pilot">Sign in</Link>
@@ -91,9 +92,9 @@ export default function Pilot() {
           {recovery === 'reconciliation' &&
             <p role="alert">This checkout needs review. Contact pilot support before trying another payment.</p>}
           {state === 'refunded' && <p>This purchase was refunded.</p>}
-          {dashboard && <Link className="underline" to={dashboard}>Pilot access active. Open dashboard</Link>}
+          {dashboard && <Link className="block rounded-xl bg-[#e6ede1] p-4 font-semibold underline underline-offset-4" to={dashboard}>Pilot access active. Open dashboard</Link>}
           {(state === 'available' || state === 'pending') && !['confirmation', 'reconciliation'].includes(recovery) && (
-            <button type="button" className="rounded bg-primary px-4 py-2 text-primary-foreground"
+            <button type="button" className="min-h-12 rounded-full bg-[#294d3a] px-6 py-3 font-semibold text-white disabled:opacity-50"
               disabled={busy} onClick={checkout}>
               {recovery === 'retry' ? 'Retry test checkout' : state === 'pending' ? 'Reopen test checkout' : 'Start test checkout'}
             </button>
@@ -104,6 +105,7 @@ export default function Pilot() {
         </div>
       )}
       {error && <p role="alert">{error}</p>}
+      </div>
     </main>
   );
 }

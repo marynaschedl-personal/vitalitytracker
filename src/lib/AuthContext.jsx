@@ -47,7 +47,6 @@ export function AuthProvider({ children }) {
 
   const register = async (email, password) => {
     try {
-      setIsLoadingAuth(true);
 
       // Call API to register
       const response = await apiClient.entities.User.register(email, password, email.split('@')[0]);
@@ -61,14 +60,11 @@ export function AuthProvider({ children }) {
     } catch (err) {
       setAuthError({ type: 'auth_error', message: err.message });
       throw err;
-    } finally {
-      setIsLoadingAuth(false);
     }
   };
 
   const login = async (email, password) => {
     try {
-      setIsLoadingAuth(true);
 
       // Call API to login
       const response = await apiClient.entities.User.login(email, password);
@@ -82,8 +78,6 @@ export function AuthProvider({ children }) {
     } catch (err) {
       setAuthError({ type: 'auth_error', message: err.message });
       throw err;
-    } finally {
-      setIsLoadingAuth(false);
     }
   };
 

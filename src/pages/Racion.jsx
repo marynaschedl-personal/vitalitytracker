@@ -4,29 +4,25 @@ import { apiClient } from "@/api/apiClient";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/lib/AuthContext";
 import { useLanguage } from "@/lib/LanguageContext";
-import { ArrowLeft, X, Search } from "lucide-react";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Button } from "@/components/ui/button";
+
+
+
 import { Slider } from "@/components/ui/slider";
 import { Input } from "@/components/ui/input";
 import toast from "react-hot-toast";
 import moment from "moment";
 
-const CAT_COLORS = {
-  A: "bg-blue-500",
-  B: "bg-red-500",
-  V: "bg-yellow-600",
-  G: "bg-yellow-400",
-  D: "bg-purple-500",
-  E: "bg-amber-600",
-  N: "bg-green-600",
-  J: "bg-teal-500",
-};
+const GROUPS = [
+  ["B","Protein","Белки","#719378"], ["V","Vegetables","Овощи","#719378"],
+  ["A","Carbohydrates","Углеводы","#c8a875"], ["E","Fruit","Фрукты","#c98e83"],
+  ["G","Fats & condiments","Жиры и соусы","#9da779"], ["D","Dairy","Молочные продукты","#92a5ba"],
+  ["N","Nuts","Орехи","#b5a080"], ["J","Other","Другое","#a2a2a2"]
+];
 
 export default function Racion() {
   const navigate = useNavigate();
   const { user } = useAuth();
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const [consumed, setConsumed] = useState({}); // { foodId: grams }
   const [selected, setSelected] = useState(null); // food item
   const [sliderVal, setSliderVal] = useState(/** @type {number | ""} */ (0));
@@ -35,7 +31,10 @@ export default function Racion() {
   const [searchQuery, setSearchQuery] = useState("");
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(null);
-  const [isAddMode, setIsAddMode] = useState(false);
+  const [active, setActive] = useState(null);
+  const [isEditing, setIsEditing] = useState(false);
+  const ru = lang === "ru";
+  const tr = (en, russian) => ru ? russian : en;
 
   // ── localStorage helpers ────────────────────────────────────────────────────
   function getDailyKey() {
@@ -53,10 +52,6 @@ export default function Racion() {
     localStorage.setItem(key, JSON.stringify(data));
   }
 
-  function clearDailyLocalStorage() {
-    const key = getDailyKey();
-    localStorage.removeItem(key);
-  }
 
   useEffect(() => { loadData(); }, []);
 
@@ -77,44 +72,23 @@ export default function Racion() {
     setLoading(false);
   }
 
-  // ── Category stats ──────────────────────────────────────────────────────────
-  function getCatStats(cat) {
-    const items = FOOD_DATA.filter((f) => f.cat === cat);
-    // Fraction = sum of (consumed / maxGrams) for each item
-    const totalFraction = items.reduce((s, f) => s + (consumed[f.id] || 0) / f.maxGrams, 0);
-    const fraction = Math.min(1, totalFraction);
-    return { fraction };
+  const totalKcal = FOOD_DATA.reduce((sum, f) => sum + calcKcal(f, consumed[f.id] || 0), 0);
+  const totalProt = FOOD_DATA.reduce((sum, f) => sum + calcProt(f, consumed[f.id] || 0), 0);
+  const kcalGoal = Number(todayReport?.calories_goal) || 0;
+  const referenceGrams = item => item.unit === "pcs" ? item.maxGrams * 60 : item.maxGrams;
+  const categoryPercent = cat => Math.round(100 * FOOD_DATA.filter(f => f.cat === cat).reduce((sum,f) => sum + (consumed[f.id] || 0) / referenceGrams(f),0));
+  const amount = Number(sliderVal);
+  const valid = sliderVal !== "" && Number.isFinite(amount) && amount >= 0;
+  const adjust = delta => setSliderVal(Math.max(0, (Number.isFinite(amount) ? amount : 0) + delta));
+  function choose(item, edit = false) {
+    setSelected(item); setIsEditing(edit);
+    setSliderVal(edit ? consumed[item.id] || 0 : 0);
   }
-
-  function getAdjustedMax(item) {
-    const items = FOOD_DATA.filter((f) => f.cat === item.cat && f.id !== item.id);
-    // Fraction used by other items in same category
-    const othersFraction = Math.min(1, items.reduce((s, f) => s + (consumed[f.id] || 0) / f.maxGrams, 0));
-    // Available = item's maxGrams × (1 - fraction used by others)
-    return Math.max(0, Math.floor(item.maxGrams * (1 - othersFraction)));
+  function logFood() {
+    if (!selected || !valid || (!isEditing && amount === 0)) return;
+    const updated = {...consumed, [selected.id]: (isEditing ? 0 : consumed[selected.id] || 0) + amount};
+    saveToLocalStorage(updated); setConsumed(updated); setSelected(null); setSliderVal(0);
   }
-
-  function isCategoryFull(cat) {
-    const { fraction } = getCatStats(cat);
-    return fraction >= 1.0;
-  }
-
-  function isItemFull(item) {
-    return (consumed[item.id] || 0) >= item.maxGrams;
-  }
-
-  // If a different item in same category is 100% full → hide other items
-  function isHiddenByCategory(item) {
-    if (isCategoryFull(item.cat)) return true;
-    const siblings = FOOD_DATA.filter((f) => f.cat === item.cat && f.id !== item.id);
-    return siblings.some((s) => isItemFull(s));
-  }
-
-  // ── Totals ──────────────────────────────────────────────────────────────────
-  const totalKcal = FOOD_DATA.reduce((s, f) => s + calcKcal(f, consumed[f.id] || 0), 0);
-  const totalProt = FOOD_DATA.reduce((s, f) => s + calcProt(f, consumed[f.id] || 0), 0);
-  const kcalGoal = todayReport?.calories_goal || 1766;
-
   // ── Save ────────────────────────────────────────────────────────────────────
   async function saveToday() {
     setSaving(true);
@@ -130,7 +104,7 @@ export default function Racion() {
       });
 
       const meals = Object.entries(consumed)
-        .filter(([, g]) => g > 0)
+        .filter(([id, g]) => g > 0 && FOOD_DATA.some(f => f.id === id))
         .map(([foodId, g]) => {
           const item = FOOD_DATA.find((f) => f.id === foodId);
           return {
@@ -169,9 +143,7 @@ export default function Racion() {
         setTodayReport(created);
       }
 
-      // Clear daily data for next day
-      setConsumed({});
-      clearDailyLocalStorage();
+      // Keep the full day draft so additional portions do not overwrite previous totals.
       setSaving(false);
 
       // Show success notification
@@ -186,295 +158,65 @@ export default function Racion() {
     }
   }
 
-  // ── Dialog confirm ──────────────────────────────────────────────────────────
-  function openItem(item) {
-    if (isHiddenByCategory(item) && !isItemFull(item) && (consumed[item.id] || 0) === 0) return;
-    setIsAddMode(false);
-    setSelected(item);
-    setSliderVal(consumed[item.id] || 0);
-  }
 
-  function openAddItem(item) {
-    setIsAddMode(true);
-    setSelected(item);
-    setSliderVal(0);
-  }
-
-  async function confirmItem() {
-    const finalVal = typeof sliderVal === "number" ? sliderVal : 0;
-    const base = isAddMode ? (consumed[selected.id] || 0) : 0;
-    const newTotal = base + finalVal;
-    const newConsumed = { ...consumed, [selected.id]: newTotal };
-    setConsumed(newConsumed);
-    saveToLocalStorage(newConsumed);
-    setSelected(null);
-    setIsAddMode(false);
-  }
-
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center h-screen">
-        <div className="w-8 h-8 border-4 border-muted border-t-primary rounded-full animate-spin" />
-      </div>
-    );
-  }
-
-  const selectedMax = selected ? getAdjustedMax(selected) : 0;
-  const sliderNumVal = typeof sliderVal === "number" ? sliderVal : 0;
-  const displayGrams = isAddMode && selected ? (consumed[selected.id] || 0) + sliderNumVal : sliderNumVal;
-  const selectedKcal = selected ? calcKcal(selected, displayGrams) : 0;
-  const selectedProt = selected ? calcProt(selected, displayGrams) : 0;
-  const catStats = selected ? getCatStats(selected.cat) : null;
-
-  // Filter foods based on search query
-  const filteredFoods = FOOD_DATA.filter((item) =>
-    t(item.nameKey).toLowerCase().includes(searchQuery.toLowerCase())
-  );
-
+  if (loading) return <p className="p-6">{tr("Loading…","Загрузка…")}</p>;
+  const foods = FOOD_DATA.filter(f => (active === "all" || f.cat === active) && t(f.nameKey).toLowerCase().includes(searchQuery.toLowerCase()));
+  const openGroup = cat => { setActive(cat); setSelected(null); setSearchQuery(""); };
   return (
-    <div className="px-4 pt-6 pb-4">
-      <div className="flex items-center gap-3 mb-4">
-        <button onClick={() => navigate("/")} className="text-muted-foreground">
-          <ArrowLeft className="w-5 h-5" />
-        </button>
-        <h1 className="text-xl font-bold">{t('racion_title')}</h1>
-      </div>
-
-      {/* Search */}
-      <div className="relative mb-6">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-        <Input
-          type="text"
-          placeholder={t('racion_search_placeholder')}
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          className="pl-10 bg-secondary border-border"
-        />
-      </div>
-
-      {/* Summary */}
-      <div className="text-center mb-6">
-        <p className="text-4xl font-bold">{totalProt.toFixed(0)} g</p>
-        <p className="text-sm text-muted-foreground">{t('racion_protein')}</p>
-        <div className="flex items-center justify-between mt-4 mb-1">
-          <span className="text-sm text-muted-foreground">{t('racion_calories')}</span>
-          <span className="text-sm text-muted-foreground">{totalKcal} / {kcalGoal} kcal</span>
-        </div>
-        <div className="h-2 bg-secondary rounded-full">
-          <div
-            className="h-2 bg-primary rounded-full transition-all"
-            style={{ width: `${Math.min((totalKcal / kcalGoal) * 100, 100)}%` }}
-          />
-        </div>
-      </div>
-
-      {/* Save Today Button */}
-      {saveError && (
-        <div className="mb-4 p-3 bg-destructive/10 border border-destructive/20 rounded-lg text-sm text-destructive">
-          {saveError}
-        </div>
-      )}
-      <button
-        onClick={saveToday}
-        disabled={saving}
-        className="w-full mb-6 py-2 px-4 bg-primary text-primary-foreground rounded-lg font-medium hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-      >
-        {saving ? t('racion_saving') : 'Save Today'}
-      </button>
-
-      {/* Food list */}
-      <div className="space-y-2">
-        {filteredFoods.length === 0 ? (
-          <div className="text-center py-8 text-muted-foreground">
-            <p className="text-sm">{t('racion_no_results').replace('{query}', searchQuery)}</p>
+    <main className="min-h-screen bg-[#f7f6f0] px-4 py-6 text-[#23372d] sm:px-6">
+      <div className="mx-auto max-w-5xl">
+        <header className="mb-5 flex items-center justify-between gap-3">
+          <h1 className="font-serif text-3xl">{tr("My nutrition","Моё питание")}</h1>
+          <button type="button" onClick={()=>navigate("/")} className="text-sm underline">{tr("Dashboard","Главная")}</button>
+        </header>
+        <section className="mb-5 rounded-2xl bg-[#fffefa] p-4">
+          <div className="flex flex-wrap items-baseline gap-x-8 gap-y-2">
+            <div><p className="text-sm text-[#52655a]">{tr("Energy logged","Калории")}</p><p className="text-3xl font-semibold tabular-nums">{totalKcal} <span className="text-sm">kcal</span></p></div>
+            <div><p className="text-sm text-[#52655a]">{tr("Protein","Белки")}</p><p className="text-2xl font-semibold tabular-nums">{totalProt.toFixed(1)} g</p></div>
+            {kcalGoal>0 && <p className="text-sm">{tr("Recorded target","Сохранённая цель")}: {kcalGoal} kcal</p>}
           </div>
-        ) : (
-          filteredFoods.map((item) => {
-            const eaten = consumed[item.id] || 0;
-            const full = isItemFull(item);
-            const adjMax = getAdjustedMax(item);
-            const displayMax = full ? item.maxGrams : adjMax;
-            const hidden = isHiddenByCategory(item) && eaten === 0;
-            // Also hide if no grams available and nothing eaten
-            const noAvailableGrams = displayMax === 0 && eaten === 0;
-            if (hidden || noAvailableGrams) return null;
-            const displayConsumed = item.unit === "pcs" ? `${(eaten / 60).toFixed(0)} pcs` : `${eaten} / ${displayMax} ${t('unit_grams')}`;
-
-            return (
-              <div
-                key={item.id}
-                onClick={() => openItem(item)}
-                className={`rounded-xl p-4 cursor-pointer transition-all active:scale-[0.98] ${
-                  full || eaten > 0 ? "bg-green-900/40 border border-green-700/50" : "bg-card"
-                }`}
-              >
-                <div className="flex items-start justify-between">
-                  <div className="flex items-start gap-3">
-                    <div className={`w-7 h-7 rounded-full ${CAT_COLORS[item.cat]} flex items-center justify-center text-xs font-bold text-white shrink-0 mt-0.5`}>
-                      {item.cat}
-                    </div>
-                    <div>
-                      <p className="font-medium text-sm leading-tight">{t(item.nameKey)}</p>
-                      <p className="text-xs text-muted-foreground mt-0.5">
-                        {calcKcal(item, 100)} kcal • {item.protPer100}g protein
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2 ml-2">
-                    <span className="text-sm text-muted-foreground whitespace-nowrap">
-                      {displayConsumed}
-                    </span>
-                    {eaten > 0 && (
-                      <button
-                        onClick={(e) => { e.stopPropagation(); openAddItem(item); }}
-                        className="w-6 h-6 rounded-full bg-primary text-primary-foreground flex items-center justify-center text-xs font-bold hover:bg-primary/80 transition-colors shrink-0"
-                        title="Add more grams"
-                      >
-                        +
-                      </button>
-                    )}
-                  </div>
-                </div>
-                {eaten > 0 && (
-                  <div className="mt-2 h-1 bg-secondary rounded-full">
-                    <div
-                      className="h-1 bg-primary rounded-full"
-                      style={{ width: `${Math.min((eaten / displayMax) * 100, 100)}%` }}
-                    />
-                  </div>
-                )}
-              </div>
-            );
-          })
-        )}
-      </div>
-
-      {/* Food dialog */}
-      {selected && (
-        <Dialog open={!!selected} onOpenChange={() => setSelected(null)}>
-          <DialogContent className="bg-card border-border">
-            <DialogHeader className="flex items-center justify-between">
-              <DialogTitle>{t(selected.nameKey)}</DialogTitle>
-              <button
-                onClick={() => setSelected(null)}
-                className="text-muted-foreground hover:text-foreground transition-colors"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </DialogHeader>
-            <div className="space-y-4 text-sm">
-              <div className="text-center">
-                {isAddMode ? (
-                  <>
-                    <p className="text-muted-foreground text-xs">{t('racion_already_consumed')}</p>
-                    <p className="text-lg font-bold">
-                      <span className="text-muted-foreground">{consumed[selected.id] || 0}g</span>
-                      <span className="text-primary mx-1">+</span>
-                      <span className="text-primary">{sliderNumVal}g</span>
-                      <span className="text-muted-foreground mx-1">=</span>
-                      <span className="text-green-500 font-bold">{(consumed[selected.id] || 0) + sliderNumVal}g</span>
-                    </p>
-                  </>
-                ) : (
-                  <>
-                    <p className="text-muted-foreground text-xs">{t('racion_original_recommendation').replace('{N}', selected.maxGrams)}</p>
-                    <p className="text-primary font-semibold">
-                      {t('racion_recommended_portion').replace('{N}', selectedMax)}
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      {t('racion_kcal_out_of').replace('{N}', calcKcal(selected, selectedMax)).replace('{N}', calcKcal(selected, selected.maxGrams))}
-                    </p>
-                  </>
-                )}
-              </div>
-
-              {/* Category progress */}
-              <div className="bg-secondary rounded-lg px-3 py-2 text-center text-xs text-muted-foreground">
-                {t('racion_consumed_in_category').replace('{N}', Math.round(catStats.fraction * 100))}
-              </div>
-
-              {/* Save error */}
-              {saveError && (
-                <div className="p-3 bg-destructive/10 border border-destructive/20 rounded-lg text-sm text-destructive">
-                  {saveError}
-                </div>
-              )}
-
-              {/* Slider and Input */}
-              <div>
-                <div className="flex justify-between text-xs text-muted-foreground mb-1">
-                  <span>{t('racion_amount_grams').replace('{N}', sliderNumVal)}</span>
-                  <span>{t('racion_max_grams').replace('{N}', selectedMax)}</span>
-                </div>
-                <Slider
-                  value={[sliderNumVal]}
-                  min={0}
-                  max={Math.max(selectedMax, sliderNumVal)}
-                  step={1}
-                  onValueChange={([v]) => setSliderVal(v)}
-                  className="my-2"
-                />
-                <div className="mt-3">
-                  <label className="block text-xs text-muted-foreground mb-1">{t('racion_enter_grams')}</label>
-                  <Input
-                    type="number"
-                    min="0"
-                    max={Math.max(selectedMax, Number(sliderVal))}
-                    value={sliderVal}
-                    onChange={(e) => {
-                      if (e.target.value === "") {
-                        setSliderVal("");
-                      } else {
-                        const val = Math.min(Math.max(0, Number(e.target.value)), Math.max(selectedMax, Number(sliderVal)));
-                        setSliderVal(val);
-                      }
-                    }}
-                    onBlur={(e) => {
-                      if (e.target.value === "") {
-                        setSliderVal(0);
-                      }
-                    }}
-                    placeholder="0"
-                    className="bg-secondary border-border"
-                  />
-                </div>
-                <div className="flex justify-center gap-4 mt-2">
-                  <span className="text-center">
-                    <p className="text-xl font-bold">{selectedKcal}</p>
-                    <p className="text-xs text-muted-foreground">{t('racion_kcal')}</p>
-                  </span>
-                  <span className="text-center">
-                    <p className="text-xl font-bold">{selectedProt}g</p>
-                    <p className="text-xs text-muted-foreground">{t('racion_protein')}</p>
-                  </span>
-                </div>
-              </div>
-
-              {/* Quick % buttons */}
-              <div className="flex gap-2">
-                {[25, 50, 75, 100].map((p) => (
-                  <button
-                    key={p}
-                    onClick={() => setSliderVal(Math.round(selectedMax * p / 100))}
-                    className="flex-1 py-1.5 bg-secondary rounded-lg text-sm font-medium hover:bg-muted transition-colors"
-                  >
-                    {p}%
-                  </button>
-                ))}
-              </div>
-
-              <div className="flex gap-3">
-                <Button variant="outline" className="flex-1 border-border" onClick={() => setSelected(null)} disabled={saving}>
-                  {t('cancel')}
-                </Button>
-                <Button className="flex-1" onClick={confirmItem} disabled={saving}>
-                  {saving ? t('racion_saving') : t('racion_confirm')}
-                </Button>
-              </div>
+          <p className="mt-3 text-xs text-[#52655a]">{tr("Estimates from existing food catalogue; values and category references are not yet nutritionally validated.","Оценки из каталога; значения и порции ещё не проверены специалистом.")}</p>
+        </section>
+        <div className="grid items-start gap-4 md:grid-cols-2">
+          <section aria-label={tr("Food groups","Группы продуктов")}>
+            <h2 className="mb-2 font-semibold">{tr("Your food groups","Группы продуктов")}</h2>
+            {GROUPS.map(([id,en,russian,color])=>{
+              const p=categoryPercent(id);
+              return <button type="button" key={id} aria-expanded={active===id} onClick={()=>openGroup(active===id?null:id)} className={`w-full rounded-lg px-2 py-2.5 text-left ${active===id?"bg-[#e2e9dd]":"hover:bg-[#eceee6]"}`}>
+                <div className="flex items-center justify-between gap-2 text-sm"><span className="font-medium">{tr(en,russian)}</span><span className="tabular-nums text-[#52655a]">{p}% <span className="ml-2">{active===id?"−":"+"}</span></span></div>
+                <div className="mt-1 h-1.5 rounded-full bg-[#e1e5dc]"><div className="h-full rounded-full" style={{width:Math.min(100,p)+"%",backgroundColor:color}}/></div>
+              </button>;
+            })}
+            <button type="button" onClick={()=>openGroup("all")} className="mt-3 w-full rounded-full bg-[#294d3a] px-4 py-3 font-semibold text-white">{tr("+ Log food","+ Добавить продукт")}</button>
+          </section>
+          {active && <section className="rounded-2xl border border-[#dce4d9] bg-[#fffefa] p-3 sm:p-4" aria-label={tr("Food choices","Выбор продуктов")}>
+            <div className="mb-3 flex items-center justify-between"><h2 className="font-semibold">{active==="all"?tr("All foods","Все продукты"):tr(GROUPS.find(g=>g[0]===active)[1],GROUPS.find(g=>g[0]===active)[2])}</h2><button type="button" onClick={()=>openGroup(null)} className="px-2 py-1 text-sm underline">{tr("Close","Закрыть")}</button></div>
+            <Input aria-label={tr("Search foods","Поиск продуктов")} placeholder={tr("Search foods…","Поиск продуктов…")} value={searchQuery} onChange={e=>setSearchQuery(e.target.value)} className="mb-2 border-[#dce4d9] bg-[#fffefa] text-[#23372d]"/>
+            <div className="max-h-80 overflow-y-auto">
+              {foods.map(item=><div key={item.id} className={`flex items-center gap-2 border-b border-[#e5e8df] ${selected?.id===item.id?"bg-[#e2e9dd]":""}`}>
+                <button type="button" onClick={()=>choose(item)} className="flex min-h-11 flex-1 items-center justify-between gap-2 px-2 text-left text-sm"><span>{t(item.nameKey)}</span><span className="shrink-0 tabular-nums text-[#52655a]">{consumed[item.id] || 0} g</span></button>
+                <button type="button" onClick={()=>choose(item)} aria-label={tr("Add ","Добавить ")+t(item.nameKey)} className="min-h-11 min-w-11 text-lg">+</button>
+              </div>)}
+              {!foods.length && <p className="p-3 text-sm">{tr("No foods found","Ничего не найдено")}</p>}
             </div>
-          </DialogContent>
-        </Dialog>
-      )}
-    </div>
+            {selected && <div className="mt-4 space-y-3">
+              <div className="flex items-center justify-between gap-2"><h3 className="text-sm font-semibold">{t(selected.nameKey)}</h3>{(consumed[selected.id]||0)>0 && <button type="button" className="text-xs underline" onClick={()=>choose(selected,true)}>{tr("Edit total","Изменить итог")}</button>}</div>
+              <label htmlFor="food-grams" className="block text-xs text-[#52655a]">{isEditing?tr("Total grams today","Всего граммов сегодня"):tr("Add grams","Добавить граммы")}</label>
+              <div className="flex items-center gap-2">
+                <button type="button" className="min-h-11 min-w-11 rounded-lg border border-[#cbd6c9]" onClick={()=>adjust(-5)}>−</button>
+                <Input id="food-grams" type="number" inputMode="decimal" min="0" step="any" value={sliderVal} onChange={e=>setSliderVal(e.target.value===""?"":Number(e.target.value))} className="min-w-0 flex-1 border-[#cbd6c9] bg-[#fffefa] text-center text-lg text-[#23372d]"/>
+                <span>g</span><button type="button" className="min-h-11 min-w-11 rounded-lg border border-[#cbd6c9]" onClick={()=>adjust(5)}>+</button>
+              </div>
+              <div className="grid grid-cols-4 gap-1">{[-50,-10,10,50].map(d=><button type="button" key={d} onClick={()=>adjust(d)} className="min-h-10 rounded-md bg-[#e2e9dd] text-xs font-medium">{d>0?"+":""}{d} g</button>)}</div>
+              <Slider aria-label={tr("Grams","Граммы")} min={0} max={Math.max(500,valid?amount:0)} step={1} value={[valid?amount:0]} onValueChange={([v])=>setSliderVal(v)} />
+              <p className="text-xs tabular-nums text-[#52655a]">{valid?calcKcal(selected,amount):0} kcal · {valid?calcProt(selected,amount):0} g {tr("protein","белка")}</p>
+              <button type="button" disabled={!valid||(!isEditing&&amount===0)} onClick={logFood} className="w-full rounded-full bg-[#294d3a] px-4 py-3 font-semibold text-white disabled:opacity-50">{isEditing?tr("Save total","Сохранить итог"):tr("Log","Добавить")+" "+(valid?amount:0)+" g"}</button>
+            </div>}
+          </section>}
+        </div>
+        {saveError && <p role="alert" className="mt-4 text-sm text-red-800">{saveError}</p>}
+        <button type="button" disabled={saving} onClick={saveToday} className="mt-5 w-full rounded-full border border-[#294d3a] px-4 py-3 font-medium disabled:opacity-50">{saving?t("racion_saving"):tr("Save today","Сохранить день")}</button>
+      </div>
+    </main>
   );
 }

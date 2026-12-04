@@ -31,8 +31,8 @@ const AuthenticatedApp = () => {
   // Show loading spinner while checking app public settings or auth
   if (isLoadingPublicSettings || isLoadingAuth) {
     return (
-      <div className="fixed inset-0 flex items-center justify-center bg-background">
-        <div className="w-8 h-8 border-4 border-slate-200 border-t-slate-800 rounded-full animate-spin"></div>
+      <div className="fixed inset-0 flex flex-col items-center justify-center gap-4 bg-[#f7f6f0] text-[#23372d]">
+        <div className="w-8 h-8 border-4 border-[#dce4d9] border-t-[#294d3a] rounded-full animate-spin" role="status" aria-label="Loading"></div><p className="text-sm">Vitality Tracker</p>
       </div>
     );
   }
@@ -62,6 +62,8 @@ const AuthenticatedApp = () => {
     <Routes>
       {pilotPreviewEnabled && <Route path="/pilot" element={<Pilot />} />}
       <Route path="/operations" element={<Operations />} />
+      <Route path="/login" element={<Navigate to="/" replace />} />
+      <Route path="/register" element={<Navigate to="/" replace />} />
       <Route element={<Layout />}>
         <Route path="/" element={<Home />} />
         <Route path="/racion" element={<Racion />} />
@@ -79,7 +81,7 @@ const AuthenticatedApp = () => {
 
 function App() {
   useEffect(() => {
-    applyTheme(localStorage.getItem("theme") || "dark");
+    applyTheme(localStorage.getItem("theme") || "light");
   }, []);
 
   return (
