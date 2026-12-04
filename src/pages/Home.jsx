@@ -1,11 +1,9 @@
 import { useState, useEffect } from "react";
 import { apiClient } from "@/api/apiClient";
 import { useNavigate, useLocation } from "react-router-dom";
-import { Tag, LogOut, Settings, MessageCircle, X } from "lucide-react";
+import { LogOut, Settings, MessageCircle, X } from "lucide-react";
 import { useAuth } from "@/lib/AuthContext";
 import { useLanguage } from "@/lib/LanguageContext";
-import DashboardCard from "../components/ui/DashboardCard";
-import ProgressRing from "../components/ui/ProgressRing";
 import MiniChart from "../components/ui/MiniChart";
 import moment from "moment";
 import { nutritionTotals } from "@/lib/nutrition";
@@ -23,7 +21,8 @@ export default function Home() {
   const navigate = useNavigate();
   const location = useLocation();
   const { logout, user } = useAuth();
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
+  const tr = (en, ru) => lang === "ru" ? ru : en;
   const [todayReport, setTodayReport] = useState(null);
   /** @typedef {{current: number, change: number, totalChange: number, goal: number, unit: string, history: number[]}} MeasurementSummary */
   const [measurements, setMeasurements] = useState(/** @type {Record<string, MeasurementSummary>} */ ({}));
@@ -144,8 +143,8 @@ export default function Home() {
         const reportDate = moment(r.date).format("YYYY-MM-DD");
         return reportDate === today;
       });
-      if (reports.length > 0) {
-        let todayReport = reports[0];
+      {
+        let todayReport = reports[0] || {};
 
         // Check for unsaved nutrition data in localStorage
         const nutritionKey = `nutrition_${user.id}_${today}`;
@@ -192,12 +191,12 @@ export default function Home() {
   }
 
   const report = todayReport || {};
-  const mealsConsumed = report.meals_count || 0;
+  
   const caloriePercent = report.calories_goal ? Math.round((report.calories_consumed / report.calories_goal) * 100) : 0;
   const stepsPercent = report.steps_goal ? Math.round((report.steps / report.steps_goal) * 100) : 0;
   const exercisePercent = report.exercises_goal ? Math.round((report.exercises_done / report.exercises_goal) * 100) : 0;
 
-  const weight = measurements.weight;
+  
   const typeLabels = {
     weight: t('home_current_weight'),
     chest: t('home_chest_label'),
@@ -208,11 +207,12 @@ export default function Home() {
   };
 
   return (
-    <div className="px-4 pt-6">
+    <div className="min-h-screen bg-[#f7f6f0] px-4 py-6 text-[#23372d] sm:px-6">
+      <div className="mx-auto max-w-5xl">
       <div className="flex items-center justify-between mb-6">
         <div>
-          <h1 className="text-xl font-bold">{t('home_title')}</h1>
-          <p className="text-xs text-muted-foreground mt-1">{t('home_subtitle')}</p>
+          <h1 className="font-serif text-3xl">{tr("Today", "Сегодня")}</h1>
+          <p className="mt-1 text-sm text-[#52655a]">{new Intl.DateTimeFormat(lang === "ru" ? "ru-RU" : "en-GB",{weekday:"long",day:"numeric",month:"long"}).format(new Date())}</p>
         </div>
         <div className="relative">
           <button
@@ -255,111 +255,31 @@ export default function Home() {
         </div>
       </div>
 
-      <div className="space-y-3">
-        {/* Steps Widget at Top */}
-        <DashboardCard onClick={() => navigate("/steps")}>
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-2xl font-bold">{formatNumber(report.steps || 0).toLocaleString()}</p>
-              <p className="text-sm text-muted-foreground">{t('home_steps_today')}</p>
-              <p className="text-xs text-muted-foreground mt-0.5">{t('home_steps_goal').replace('{N}', formatNumber(report.steps_goal || 7000).toLocaleString())}</p>
-            </div>
-            <ProgressRing percentage={stepsPercent} size={70} label />
-          </div>
-        </DashboardCard>
-
-        {/* Quick Stats Row - Nutrition and Exercises */}
-        <div className="grid grid-cols-2 gap-2">
-          {/* Nutrition */}
-          <DashboardCard onClick={() => navigate("/racion")}>
-            <div className="text-center">
-              <p className="text-3xl font-bold">{formatNumber(report.calories_consumed || 0)}</p>
-              <p className="text-xs text-muted-foreground">{t('home_calories')}</p>
-              <p className="text-[10px] text-muted-foreground mt-1">{t('home_calories_goal').replace('{N}', formatNumber(report.calories_goal || 1766))}</p>
-              <div className="mt-2 h-1 bg-secondary rounded-full">
-                <div
-                  className="h-1 bg-primary rounded-full transition-all"
-                  style={{ width: `${Math.min(caloriePercent, 100)}%` }}
-                />
-              </div>
-            </div>
-          </DashboardCard>
-
-          {/* Exercises/Trainings */}
-          <DashboardCard onClick={() => navigate("/exercises")}>
-            <div className="text-center">
-              <p className="text-3xl font-bold">{formatNumber(report.exercises_done || 0)}</p>
-              <p className="text-xs text-muted-foreground">{t('home_trainings')}</p>
-              <p className="text-[10px] text-muted-foreground mt-1">{t('home_trainings_goal').replace('{N}', formatNumber(report.exercises_goal || 3))}</p>
-              <div className="mt-2 h-1 bg-secondary rounded-full">
-                <div
-                  className="h-1 bg-primary rounded-full transition-all"
-                  style={{ width: `${Math.min(exercisePercent, 100)}%` }}
-                />
-              </div>
-            </div>
-          </DashboardCard>
+      <section className="rounded-2xl bg-[#fffefa] p-5 sm:p-7">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="font-serif text-2xl">{tr("Nutrition","Питание")}</h2>
+          <button type="button" onClick={()=>navigate("/racion")} className="rounded-full bg-[#294d3a] px-5 py-2.5 text-sm font-semibold text-white">{tr("+ Log food","+ Добавить продукт")}</button>
         </div>
-
-        {/* Measurements with Charts - Empty State */}
-        {!weight && Object.keys(measurements).length === 0 && (
-          <DashboardCard onClick={() => navigate("/measurements")}>
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex-1 min-w-0">
-                <h3 className="text-xs font-semibold text-foreground">{t('home_empty_state_title')}</h3>
-                <p className="text-[11px] text-muted-foreground mt-0.5 leading-tight">{t('home_empty_state_desc')}</p>
-              </div>
-              <div className="text-2xl flex-shrink-0">📈</div>
-            </div>
-          </DashboardCard>
-        )}
-
-        {weight && (
-          <DashboardCard onClick={() => navigate("/measurements/weight")}>
-            <div className="flex items-center justify-between">
-              <div>
-                <div className="flex items-baseline gap-2">
-                  <span className="text-3xl font-bold">{formatNumber(weight.current)}</span>
-                  <span className="text-sm text-muted-foreground">kg</span>
-                  {weight.change !== 0 && (
-                    <span className={`text-sm font-medium ${weight.change < 0 ? "text-primary" : "text-destructive"}`}>
-                      {weight.change < 0 ? "↓" : "↑"} {formatNumber(Math.abs(weight.change))}
-                    </span>
-                  )}
-                </div>
-                <p className="text-sm text-muted-foreground">{t('home_current_weight')}</p>
-                {weight.goal && <p className="text-xs text-muted-foreground">{t('home_weight_goal').replace('{N}', formatNumber(weight.goal))}</p>}
-              </div>
-              <MiniChart data={weight.history} />
-            </div>
-          </DashboardCard>
-        )}
-
-        {/* Body measurements */}
-        {["chest", "waist", "shoulder", "hips", "thigh"].map((type) => {
-          const m = measurements[type];
-          if (!m) return null;
-          return (
-            <DashboardCard key={type} onClick={() => navigate(`/measurements/${type}`)}>
-              <div className="flex items-center justify-between">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <Tag className="w-4 h-4 text-muted-foreground" />
-                    <span className="text-3xl font-bold">{formatNumber(m.current)}</span>
-                    <span className="text-sm text-muted-foreground">{m.unit}</span>
-                    {m.change !== 0 && (
-                      <span className={`text-sm font-medium ${m.change < 0 ? "text-primary" : "text-destructive"}`}>
-                        {m.change < 0 ? "↓" : "↑"} {formatNumber(Math.abs(m.change))}
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-sm text-muted-foreground">{typeLabels[type]}</p>
-                </div>
-                <MiniChart data={m.history} />
-              </div>
-            </DashboardCard>
-          );
-        })}
+        <div className="mt-6 grid grid-cols-2 gap-4">
+          <div><p className="text-sm text-[#52655a]">{t("home_calories")}</p><p className="mt-1 text-3xl font-semibold tabular-nums">{formatNumber(report.calories_consumed || 0)} <span className="text-sm font-normal">kcal</span></p></div>
+          <div><p className="text-sm text-[#52655a]">{t("racion_protein")}</p><p className="mt-1 text-3xl font-semibold tabular-nums">{formatNumber(report.protein_consumed || 0)} <span className="text-sm font-normal">g</span></p></div>
+        </div>
+        {Number(report.calories_goal)>0 && <div className="mt-5"><div className="flex justify-between gap-2 text-xs text-[#52655a]"><span>{tr("Recorded energy target","Сохранённая цель")}</span><span>{formatNumber(report.calories_goal)} kcal</span></div><div className="mt-2 h-2 rounded-full bg-[#e1e5dc]"><div className="h-full rounded-full bg-[#719378]" style={{width:Math.max(0,Math.min(100,caloriePercent||0))+"%"}}/></div></div>}
+        <button type="button" onClick={()=>navigate("/racion")} className="mt-5 text-sm font-medium underline underline-offset-4">{tr("View food groups and daily log","Группы продуктов и дневник")}</button>
+      </section>
+      <section className="mt-7">
+        <h2 className="mb-2 font-serif text-2xl">{tr("Movement","Активность")}</h2>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {[{label:t("home_steps_today"),value:report.steps||0,goal:report.steps_goal,percent:stepsPercent,route:"/steps"},{label:t("home_trainings"),value:report.exercises_done||0,goal:report.exercises_goal,percent:exercisePercent,route:"/exercises"}].map(item=><button type="button" key={item.route} onClick={()=>navigate(item.route)} className="rounded-xl border border-[#dce4d9] bg-[#fffefa] p-4 text-left hover:bg-[#edf0e8]"><div className="flex justify-between text-sm text-[#52655a]"><span>{item.label}</span><span>→</span></div><p className="mt-2 text-3xl font-semibold tabular-nums">{formatNumber(item.value)}</p>{Number(item.goal)>0&&<><p className="mt-1 text-xs text-[#52655a]">{tr("Goal","Цель")}: {formatNumber(item.goal)}</p><div className="mt-3 h-1.5 rounded-full bg-[#e1e5dc]"><div className="h-full rounded-full bg-[#719378]" style={{width:Math.max(0,Math.min(100,item.percent||0))+"%"}}/></div></>}</button>)}
+        </div>
+      </section>
+      <section className="mt-7 pb-6">
+        <div className="flex items-center justify-between gap-2"><h2 className="font-serif text-2xl">{tr("Personal progress","Личный прогресс")}</h2><button type="button" className="text-sm underline" onClick={()=>navigate("/measurements")}>{tr("Measurements","Измерения")}</button></div>
+        <div className="mt-3 border-t border-[#cbd6c9]">
+          {Object.keys(measurements).length===0 && <p className="py-4 text-sm text-[#52655a]">{t("home_empty_state_desc")}</p>}
+          {["weight","chest","waist","shoulder","hips","thigh"].map(type=>{const m=measurements[type];if(!m)return null;return <button key={type} type="button" onClick={()=>navigate("/measurements/"+type)} className="flex w-full items-center justify-between gap-3 border-b border-[#cbd6c9] py-4 text-left"><div className="min-w-0"><p className="text-sm text-[#52655a]">{typeLabels[type]}</p><p className="mt-1 text-2xl font-semibold tabular-nums">{formatNumber(m.current)} <span className="text-sm font-normal">{m.unit}</span></p>{m.change!==0&&<p className="text-xs text-[#52655a]">{m.change>0?"+":""}{formatNumber(m.change)} {m.unit} {tr("since last entry","с прошлого измерения")}</p>}</div><MiniChart data={m.history}/></button>})}
+        </div>
+      </section>
       </div>
 
       {/* Feedback Modal */}
