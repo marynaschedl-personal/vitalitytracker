@@ -1,523 +1,58 @@
 import { useNavigate } from 'react-router-dom';
 import { useLanguage } from '@/lib/LanguageContext';
-import { Button } from '@/components/ui/button';
 import FeedbackButton from '@/components/FeedbackButton';
-import { motion } from 'framer-motion';
-import { Salad, Footprints, Ruler, UserPlus, ClipboardList, TrendingUp, Check, ArrowRight } from 'lucide-react';
+import { Salad, Footprints, Ruler, ArrowRight, Leaf } from 'lucide-react';
 
-const colors = {
-  bg: '#F8FAFC',
-  white: '#FFFFFF',
-  primary: '#10B981',
-  primaryLight: '#F0FDF4',
-  text: '#0F172A',
-  muted: '#64748B',
-  border: '#E2E8F0',
-  green100: '#DCFCE7',
-  green500: '#22C55E',
-  green600: '#16A34A',
+const pilotEnabled = import.meta.env.VITE_PILOT_CHECKOUT_ENABLED === 'true';
+const copy = {
+  en: { headline: 'A little more balance, every day.', intro: 'Keep nutrition, movement and personal progress in one simple place. Build a routine that fits your life.', preview: 'Illustrative dashboard', today: 'Today', food: 'Nutrition', steps: 'Steps', movement: 'Movement', progress: 'Your progress', example: 'Example data, not a recommendation.', features: 'Make the everyday easier.', action: 'Create an account', pilot: 'Explore the test pilot', test: 'Test pilot · €19 simulated payment. No real money is collected.', close: 'Small steps. Your own pace.', login: 'Sign in', language: 'Language' },
+  ru: { headline: 'Чуть больше баланса каждый день.', intro: 'Питание, движение и личный прогресс в одном месте. Создайте привычки, которые подходят именно вам.', preview: 'Пример интерфейса', today: 'Сегодня', food: 'Питание', steps: 'Шаги', movement: 'Движение', progress: 'Ваш прогресс', example: 'Пример данных, не рекомендация.', features: 'Упростите каждый день.', action: 'Создать аккаунт', pilot: 'Открыть тестовую версию', test: 'Тестовая версия · имитация платежа €19. Реальные деньги не списываются.', close: 'Маленькие шаги. Ваш темп.', login: 'Войти', language: 'Язык' }
 };
 
 export default function Landing() {
   const navigate = useNavigate();
-  const { t } = useLanguage();
-
-
-  // Animation variants
-  const fadeInUp = {
-    hidden: { opacity: 0, y: 20 },
-    visible: { opacity: 1, y: 0, transition: { duration: 0.6 } },
-  };
-
-  const staggerContainer = {
-    hidden: { opacity: 0 },
-    visible: {
-      opacity: 1,
-      transition: {
-        staggerChildren: 0.1,
-        delayChildren: 0.2,
-      },
-    },
-  };
-
+  const { lang, setLang, t } = useLanguage();
+  const c = copy[lang] || copy.en;
+  const action = () => navigate(pilotEnabled ? '/pilot' : '/register');
+  const label = pilotEnabled ? c.pilot : c.action;
   return (
-    <div style={{ background: colors.bg, minHeight: '100vh' }}>
-      {/* Header */}
-      <header
-        style={{
-          background: colors.white,
-          borderBottom: `1px solid ${colors.border}`,
-          position: 'sticky',
-          top: 0,
-          zIndex: 50,
-          backdropFilter: 'blur(10px)',
-          backgroundColor: 'rgba(255, 255, 255, 0.8)',
-        }}
-      >
-        <div
-          style={{
-            maxWidth: '1280px',
-            margin: '0 auto',
-            padding: '1rem 1.5rem',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-          }}
-        >
-          <h1
-            style={{
-              fontSize: '1.5rem',
-              fontWeight: 700,
-              color: colors.primary,
-            }}
-          >
-            {t('landing_app_name')}
-          </h1>
-          <div style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>
-            <select
-              value={localStorage.getItem('language') || 'en'}
-              onChange={(e) => {
-                localStorage.setItem('language', e.target.value);
-                window.location.reload();
-              }}
-              style={{
-                padding: '0.5rem 0.75rem',
-                fontSize: '0.9rem',
-                border: `1px solid ${colors.border}`,
-                borderRadius: '0.5rem',
-                background: 'white',
-                color: colors.text,
-                cursor: 'pointer',
-              }}
-            >
-              <option value="en">English</option>
-              <option value="ru">Русский</option>
-            </select>
-            <Button
-              onClick={() => navigate('/login')}
-              style={{
-                background: colors.primary,
-                color: 'white',
-                padding: '0.75rem 1.5rem',
-                fontSize: '1rem',
-                fontWeight: 600,
-              }}
-            >
-              {t('landing_login_btn')}
-            </Button>
-          </div>
+    <div className="min-h-screen bg-[#f7f6f0] text-[#23372d]">
+      <header className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-5 py-5 sm:px-8">
+        <a href="/" className="flex items-center gap-2 text-lg font-semibold tracking-tight"><Leaf size={22} aria-hidden="true" /> Vitality Tracker</a>
+        <div className="flex items-center gap-3">
+          <select aria-label={c.language} value={lang} onChange={e => setLang(e.target.value)} className="rounded-md border border-[#b8c5b9] bg-transparent px-2 py-2 text-sm"><option value="en">English</option><option value="ru">Русский</option></select>
+          <button onClick={() => navigate('/login')} className="rounded-full border border-[#46634e] px-4 py-2 text-sm font-medium hover:bg-[#e2e8dd]">{c.login}</button>
         </div>
       </header>
-
-      {/* Hero Section */}
-      <section
-        style={{
-          maxWidth: '1280px',
-          margin: '0 auto',
-          padding: '4rem 1.5rem',
-          display: 'grid',
-          gridTemplateColumns: '1fr 1fr',
-          gap: '4rem',
-          alignItems: 'center',
-        }}
-        className="lg:grid-cols-2 grid-cols-1"
-      >
-        <motion.div initial="hidden" animate="visible" variants={fadeInUp}>
-          <h2
-            style={{
-              fontSize: '3.5rem',
-              fontWeight: 800,
-              color: colors.text,
-              lineHeight: 1.1,
-              marginBottom: '1rem',
-            }}
-          >
-            {t('landing_hero_heading')}
-          </h2>
-          <p
-            style={{
-              fontSize: '1.125rem',
-              color: colors.muted,
-              marginBottom: '2rem',
-              lineHeight: 1.6,
-            }}
-          >
-            {t('landing_hero_paragraph')}
-          </p>
-          <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap' }}>
-            <Button
-              onClick={() => navigate('/register')}
-              style={{
-                background: colors.primary,
-                color: 'white',
-                padding: '0.75rem 2rem',
-                fontSize: '1rem',
-                fontWeight: 600,
-              }}
-            >
-              {t('landing_cta_start')} <ArrowRight size={18} style={{ marginLeft: '0.5rem' }} />
-            </Button>
+      <main className="mx-auto max-w-6xl px-5 sm:px-8">
+        <section className="grid items-center gap-10 py-12 md:grid-cols-2 md:gap-16 md:py-24">
+          <div>
+            <h1 className="font-serif text-5xl leading-[1.08] tracking-tight sm:text-6xl">{c.headline}</h1>
+            <p className="mt-6 max-w-md text-lg leading-relaxed text-[#52655a]">{c.intro}</p>
+            <button onClick={action} className="mt-8 inline-flex min-h-12 items-center gap-3 rounded-full bg-[#294d3a] px-6 py-3 font-semibold text-white hover:bg-[#183b2a]">{label}<ArrowRight size={18} aria-hidden="true"/></button>
+            {pilotEnabled && <p className="mt-3 text-sm text-[#52655a]">{c.test}</p>}
           </div>
-        </motion.div>
-
-        {/* Hero Visual */}
-        <motion.div
-          initial={{ opacity: 0, scale: 0.9 }}
-          animate={{ opacity: 1, scale: 1 }}
-          transition={{ duration: 0.6, delay: 0.2 }}
-          style={{
-            background: `linear-gradient(135deg, ${colors.primaryLight} 0%, ${colors.white} 100%)`,
-            borderRadius: '1.5rem',
-            padding: '2rem',
-            border: `1px solid ${colors.border}`,
-            boxShadow: '0 20px 60px rgba(0,0,0,0.05)',
-          }}
-        >
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginBottom: '1rem' }}>
-            <div style={{ background: colors.white, padding: '1.25rem', borderRadius: '1rem', boxShadow: '0 2px 8px rgba(0,0,0,0.05)' }}>
-              <p style={{ fontSize: '0.875rem', color: colors.muted }}>Calories</p>
-              <p style={{ fontSize: '2rem', fontWeight: 700, color: colors.text }}>2,450</p>
-              <p style={{ fontSize: '0.75rem', color: colors.muted }}>of 2,000 goal</p>
-            </div>
-            <div style={{ background: colors.white, padding: '1.25rem', borderRadius: '1rem', boxShadow: '0 2px 8px rgba(0,0,0,0.05)' }}>
-              <p style={{ fontSize: '0.875rem', color: colors.muted }}>Steps</p>
-              <p style={{ fontSize: '2rem', fontWeight: 700, color: colors.text }}>8,234</p>
-              <p style={{ fontSize: '0.75rem', color: colors.muted }}>of 7,000 goal</p>
+          <div className="rounded-[2rem] bg-[#dfe8db] p-5 sm:p-9">
+            <p className="mb-4 text-xs font-medium uppercase tracking-widest text-[#52655a]">{c.preview}</p>
+            <div className="rounded-[1.5rem] bg-[#fffefa] p-6 shadow-sm sm:p-8">
+              <h2 className="font-serif text-3xl">{c.today}</h2>
+              <div className="mt-7 flex items-center justify-between gap-4 border-b border-[#dfe5dc] pb-5"><div><p className="text-sm text-[#52655a]">{c.food}</p><p className="mt-1 text-3xl font-semibold tabular-nums">1,640 <span className="text-sm font-normal">kcal</span></p></div><Salad size={28} aria-hidden="true" /></div>
+              <div className="flex items-center justify-between gap-4 border-b border-[#dfe5dc] py-5"><div><p className="text-sm text-[#52655a]">{c.steps}</p><p className="mt-1 text-3xl font-semibold tabular-nums">6,420</p></div><Footprints size={28} aria-hidden="true"/></div>
+              <p className="mt-5 text-sm font-medium">{c.movement}</p>
+              <div className="mt-3 flex h-16 items-end gap-2" aria-hidden="true">{[35,60,45,80,55,90,70].map((h,i)=><div key={i} style={{height:h+'%'}} className="flex-1 rounded-t-md bg-[#8ba78b]"/>)}</div>
+              <p className="mt-4 text-xs text-[#52655a]">{c.example}</p>
             </div>
           </div>
-          <div style={{ background: colors.white, padding: '1.25rem', borderRadius: '1rem', boxShadow: '0 2px 8px rgba(0,0,0,0.05)' }}>
-            <p style={{ fontSize: '0.875rem', color: colors.muted }}>Weight</p>
-            <p style={{ fontSize: '2rem', fontWeight: 700, color: colors.text }}>78.5 kg</p>
-            <p style={{ fontSize: '0.75rem', color: colors.muted }}>↓ 2.3 kg this month</p>
+        </section>
+        <section className="border-t border-[#cbd6c9] py-12 sm:py-16">
+          <h2 className="font-serif text-4xl tracking-tight">{c.features}</h2>
+          <div className="mt-8 grid gap-8 md:grid-cols-3">
+            {[[Salad,'nutrition'],[Footprints,'steps'],[Ruler,'measurements']].map(([Icon,key])=><article key={key} className="border-t border-[#cbd6c9] pt-5"><Icon size={28} aria-hidden="true"/><h3 className="mt-4 text-xl font-semibold">{t('landing_feature_'+key+'_title')}</h3><p className="mt-2 leading-relaxed text-[#52655a]">{t('landing_feature_'+key+'_desc')}</p></article>)}
           </div>
-        </motion.div>
-      </section>
-
-      {/* Features Section */}
-      <section
-        style={{
-          maxWidth: '1280px',
-          margin: '4rem auto 0',
-          padding: '4rem 1.5rem',
-          background: colors.white,
-        }}
-      >
-        <motion.div
-          initial="hidden"
-          whileInView="visible"
-          variants={fadeInUp}
-          viewport={{ once: true }}
-          style={{ textAlign: 'center', marginBottom: '3rem' }}
-        >
-          <h2
-            style={{
-              fontSize: '2.25rem',
-              fontWeight: 700,
-              color: colors.text,
-              marginBottom: '0.5rem',
-            }}
-          >
-            {t('landing_features_heading')}
-          </h2>
-          <p style={{ color: colors.muted }}>Everything you need to take control of your health</p>
-        </motion.div>
-
-        <motion.div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(3, 1fr)',
-            gap: '2rem',
-          }}
-          initial="hidden"
-          whileInView="visible"
-          variants={staggerContainer}
-          viewport={{ once: true }}
-          className="md:grid-cols-3 sm:grid-cols-1"
-        >
-          {[
-            { icon: Salad, title: t('landing_feature_nutrition_title'), desc: t('landing_feature_nutrition_desc') },
-            { icon: Footprints, title: t('landing_feature_steps_title'), desc: t('landing_feature_steps_desc') },
-            { icon: Ruler, title: t('landing_feature_measurements_title'), desc: t('landing_feature_measurements_desc') },
-          ].map((feature, idx) => {
-            const Icon = feature.icon;
-            return (
-              <motion.div
-                key={idx}
-                variants={fadeInUp}
-                style={{
-                  background: colors.white,
-                  border: `1px solid ${colors.border}`,
-                  borderRadius: '1rem',
-                  padding: '2rem',
-                  textAlign: 'center',
-                  boxShadow: '0 4px 12px rgba(0,0,0,0.05)',
-                  transition: 'all 0.3s ease',
-                  cursor: 'pointer',
-                }}
-                whileHover={{ y: -4, boxShadow: '0 12px 24px rgba(0,0,0,0.1)' }}
-              >
-                <div
-                  style={{
-                    background: colors.primaryLight,
-                    width: '3.5rem',
-                    height: '3.5rem',
-                    borderRadius: '50%',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    margin: '0 auto 1rem',
-                  }}
-                >
-                  <Icon size={24} color={colors.primary} />
-                </div>
-                <h3 style={{ fontSize: '1.25rem', fontWeight: 600, color: colors.text, marginBottom: '0.5rem' }}>
-                  {feature.title}
-                </h3>
-                <p style={{ color: colors.muted, fontSize: '0.95rem', lineHeight: 1.6 }}>
-                  {feature.desc}
-                </p>
-              </motion.div>
-            );
-          })}
-        </motion.div>
-      </section>
-
-      {/* How It Works */}
-      <section
-        style={{
-          maxWidth: '1280px',
-          margin: '4rem auto',
-          padding: '4rem 1.5rem',
-        }}
-      >
-        <motion.div
-          initial="hidden"
-          whileInView="visible"
-          variants={fadeInUp}
-          viewport={{ once: true }}
-          style={{ textAlign: 'center', marginBottom: '3rem' }}
-        >
-          <h2
-            style={{
-              fontSize: '2.25rem',
-              fontWeight: 700,
-              color: colors.text,
-            }}
-          >
-            {t('landing_how_title')}
-          </h2>
-        </motion.div>
-
-        <motion.div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(3, 1fr)',
-            gap: '2rem',
-          }}
-          initial="hidden"
-          whileInView="visible"
-          variants={staggerContainer}
-          viewport={{ once: true }}
-          className="md:grid-cols-3 sm:grid-cols-1"
-        >
-          {[
-            { icon: UserPlus, title: t('landing_step1_title'), desc: t('landing_step1_desc'), step: 1 },
-            { icon: ClipboardList, title: t('landing_step2_title'), desc: t('landing_step2_desc'), step: 2 },
-            { icon: TrendingUp, title: t('landing_step3_title'), desc: t('landing_step3_desc'), step: 3 },
-          ].map((item, idx) => {
-            const Icon = item.icon;
-            return (
-              <motion.div key={idx} variants={fadeInUp} style={{ position: 'relative' }}>
-                <div style={{ position: 'relative' }}>
-                  <div
-                    style={{
-                      background: colors.primary,
-                      width: '3rem',
-                      height: '3rem',
-                      borderRadius: '50%',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      margin: '0 auto 1.5rem',
-                      color: 'white',
-                      fontWeight: 700,
-                      fontSize: '1.25rem',
-                    }}
-                  >
-                    {item.step}
-                  </div>
-                  <h3 style={{ fontSize: '1.125rem', fontWeight: 600, color: colors.text, marginBottom: '0.5rem', textAlign: 'center' }}>
-                    {item.title}
-                  </h3>
-                  <p style={{ color: colors.muted, textAlign: 'center', lineHeight: 1.6 }}>
-                    {item.desc}
-                  </p>
-                </div>
-              </motion.div>
-            );
-          })}
-        </motion.div>
-      </section>
-
-      {/* Pricing Section */}
-      <section
-        style={{
-          maxWidth: '1280px',
-          margin: '4rem auto',
-          padding: '4rem 1.5rem',
-        }}
-      >
-        <motion.div
-          initial="hidden"
-          whileInView="visible"
-          variants={fadeInUp}
-          viewport={{ once: true }}
-          style={{ textAlign: 'center', marginBottom: '3rem' }}
-        >
-          <h2
-            style={{
-              fontSize: '2.25rem',
-              fontWeight: 700,
-              color: colors.text,
-            }}
-          >
-            {t('landing_pricing_title')}
-          </h2>
-        </motion.div>
-
-        <motion.div
-          initial="hidden"
-          whileInView="visible"
-          variants={fadeInUp}
-          viewport={{ once: true }}
-          style={{
-            maxWidth: '500px',
-            margin: '0 auto',
-            background: colors.white,
-            border: `2px solid ${colors.primary}`,
-            borderRadius: '1.5rem',
-            padding: '2.5rem',
-            textAlign: 'center',
-            boxShadow: '0 20px 40px rgba(0,0,0,0.1)',
-          }}
-        >
-          <div
-            style={{
-              background: colors.green100,
-              color: colors.primary,
-              display: 'inline-block',
-              padding: '0.5rem 1rem',
-              borderRadius: '0.5rem',
-              fontSize: '0.875rem',
-              fontWeight: 600,
-              marginBottom: '1.5rem',
-            }}
-          >
-            {t('landing_pricing_badge')}
-          </div>
-          <h3
-            style={{
-              fontSize: '2rem',
-              fontWeight: 700,
-              color: colors.text,
-              marginBottom: '1rem',
-            }}
-          >
-            $0
-          </h3>
-          <p style={{ color: colors.muted, marginBottom: '2rem' }}>
-            {t('landing_pricing_desc')}
-          </p>
-          <ul style={{ textAlign: 'left', marginBottom: '2rem' }}>
-            {['Nutrition tracking', 'Step counter', 'Body measurements', 'Goal setting', 'Privacy-first design'].map((item, idx) => (
-              <li
-                key={idx}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '0.75rem',
-                  padding: '0.75rem 0',
-                  color: colors.text,
-                  borderBottom: `1px solid ${colors.border}`,
-                }}
-              >
-                <Check size={20} color={colors.primary} />
-                {item}
-              </li>
-            ))}
-          </ul>
-          <Button
-            onClick={() => navigate('/register')}
-            style={{
-              background: colors.primary,
-              color: 'white',
-              width: '100%',
-              padding: '1rem',
-              fontSize: '1rem',
-              fontWeight: 600,
-            }}
-          >
-            {t('landing_cta_start')}
-          </Button>
-        </motion.div>
-      </section>
-
-      {/* Final CTA */}
-      <section
-        style={{
-          background: `linear-gradient(135deg, ${colors.primary} 0%, ${colors.green600} 100%)`,
-          color: 'white',
-          padding: '4rem 1.5rem',
-          textAlign: 'center',
-          margin: '4rem 0 0',
-        }}
-      >
-        <motion.div
-          initial="hidden"
-          whileInView="visible"
-          variants={fadeInUp}
-          viewport={{ once: true }}
-        >
-          <h2
-            style={{
-              fontSize: '2.25rem',
-              fontWeight: 700,
-              marginBottom: '1rem',
-            }}
-          >
-            {t('landing_ready_heading')}
-          </h2>
-          <p style={{ fontSize: '1.125rem', marginBottom: '2rem', opacity: 0.95 }}>
-            {t('landing_cta_banner')}
-          </p>
-          <Button
-            onClick={() => navigate('/register')}
-            style={{
-              background: 'white',
-              color: colors.primary,
-              padding: '0.75rem 2rem',
-              fontSize: '1rem',
-              fontWeight: 600,
-            }}
-          >
-            {t('landing_cta_create')} <ArrowRight size={18} style={{ marginLeft: '0.5rem' }} />
-          </Button>
-        </motion.div>
-      </section>
-
-      {/* Footer */}
-      <footer
-        style={{
-          background: colors.white,
-          borderTop: `1px solid ${colors.border}`,
-          padding: '2rem 1.5rem',
-          textAlign: 'center',
-          color: colors.muted,
-        }}
-      >
-        <p>{t('landing_footer')}</p>
-      </footer>
-
+        </section>
+        <section className="mb-12 rounded-[2rem] bg-[#294d3a] px-6 py-10 text-[#fffefa] sm:px-12"><h2 className="font-serif text-4xl">{c.close}</h2><button onClick={action} className="mt-6 inline-flex min-h-12 items-center gap-3 rounded-full bg-[#fffefa] px-6 py-3 font-semibold text-[#294d3a]">{label}<ArrowRight size={18} aria-hidden="true"/></button>{pilotEnabled && <p className="mt-3 text-sm">{c.test}</p>}</section>
+      </main>
+      <footer className="mx-auto max-w-6xl border-t border-[#cbd6c9] px-5 py-6 text-sm text-[#52655a] sm:px-8">{t('landing_footer')}</footer>
       <FeedbackButton />
     </div>
   );
