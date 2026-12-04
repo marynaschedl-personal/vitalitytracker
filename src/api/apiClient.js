@@ -61,8 +61,8 @@ class APIClient {
       window.dispatchEvent(new Event('vitality-session-ended'));
     }
     if (!response.ok) {
-      const error = await response.json();
-      throw new Error(error.error || `API error: ${response.status}`);
+      const error = await response.json().catch(() => null);
+      throw Object.assign(new Error(error?.error || `API error: ${response.status}`), { code: error?.code });
     }
 
     return response.json();

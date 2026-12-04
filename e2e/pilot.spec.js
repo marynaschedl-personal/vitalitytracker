@@ -98,3 +98,31 @@ test('pilot displays the one-time offer and returns a test signup to checkout', 
   await expect(page).toHaveURL('/pilot');
   await expect(page.getByRole('button', { name: 'Start test checkout' })).toBeVisible();
 });
+
+test('checkout offers a retry after a transient failure and waits for confirmed access', async ({ page }) => {
+  await register(page, 'mobile-checkout-recovery@example.test');
+  const headers = { 'Access-Control-Allow-Origin': '*' };
+  let paid = false;
+  let checkoutAttempts = 0;
+  await page.route('**/api/pilot/status', route =>
+    route.fulfill({ json: { state: paid ? 'paid' : 'pending', entitled: paid }, headers }));
+  await page.route('**/api/pilot/access', route => route.fulfill({ json: { dashboard: '/' }, headers }));
+  await page.route('**/api/pilot/checkout', route => {
+    checkoutAttempts++;
+    return checkoutAttempts === 1
+      ? route.fulfill({ status: 503, body: 'Gateway unavailable', headers })
+      : route.fulfill({ status: 409, json: { code: 'checkout_awaiting_confirmation' }, headers });
+  });
+
+  await page.goto('/pilot');
+  await page.getByRole('button', { name: 'Reopen test checkout' }).click();
+  await expect(page.getByRole('alert')).toContainText('You can try again');
+  await page.getByRole('button', { name: 'Retry test checkout' }).click();
+  await expect(page.getByText('Waiting for payment confirmation.')).toBeVisible();
+  await expect(page.getByRole('button', { name: /test checkout/ })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: /Pilot access active/ })).toHaveCount(0);
+  paid = true;
+  await page.getByRole('button', { name: 'Refresh purchase status' }).click();
+  await expect(page.getByRole('link', { name: /Pilot access active/ })).toBeVisible();
+  expect(checkoutAttempts).toBe(2);
+});
