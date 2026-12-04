@@ -1,5 +1,4 @@
 import { createContext, useContext, useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { apiClient } from '@/api/apiClient';
 
 const AuthContext = createContext(null);
@@ -19,7 +18,7 @@ export function AuthProvider({ children }) {
 
         // Simulate checking auth status
         const savedUser = localStorage.getItem('user');
-        if (savedUser) {
+        if (savedUser && apiClient.getToken()) {
           setUser(JSON.parse(savedUser));
         } else {
           // Not registered error
@@ -34,6 +33,16 @@ export function AuthProvider({ children }) {
     };
 
     checkAuth();
+  }, []);
+
+  useEffect(() => {
+    const endSession = () => {
+      setUser(null);
+      setAuthError(null);
+      window.location.replace('/login');
+    };
+    window.addEventListener('vitality-session-ended', endSession);
+    return () => window.removeEventListener('vitality-session-ended', endSession);
   }, []);
 
   const register = async (email, password) => {

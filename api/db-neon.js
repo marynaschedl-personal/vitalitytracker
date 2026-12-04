@@ -41,6 +41,8 @@ export async function initializeDatabase() {
       )
     `);
 
+    await query('ALTER TABLE users ADD COLUMN IF NOT EXISTS session_version INTEGER NOT NULL DEFAULT 0');
+
     // Create measurements table
     await query(`
       CREATE TABLE IF NOT EXISTS measurements (
@@ -102,6 +104,8 @@ export async function initializeDatabase() {
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
       )
     `);
+
+    await query('ALTER TABLE password_reset_tokens ADD COLUMN IF NOT EXISTS session_version INTEGER NOT NULL DEFAULT 0');
 
     // Create feedback table
     await query(`

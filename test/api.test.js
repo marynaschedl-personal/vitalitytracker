@@ -82,9 +82,15 @@ test('password reset is private, expires, and can be consumed only once', async 
 
   assert.equal((await forgot(email)).status, 200);
   const token = latestToken();
+  assert.equal((await forgot(email)).status, 200);
+  const outstanding = latestToken();
   const candidates = ['Synthetic-reset-A', 'Synthetic-reset-B'];
   const results = await Promise.all(candidates.map(candidate => reset(token, candidate)));
   assert.deepEqual(results.map(result => result.status).sort(), [200, 400]);
   assert.equal((await login(email, candidates[results.findIndex(result => result.status === 200)])).status, 200);
   assert.equal((await login(email)).status, 401);
+  assert.equal((await reset(outstanding, 'Synthetic-stale-link')).status, 400);
+  assert.equal((await request('/daily-reports', { token: account.body.token })).status, 401);
+  const newSession = await login(email, candidates[results.findIndex(result => result.status === 200)]);
+  assert.equal((await request('/daily-reports', { token: newSession.body.token })).status, 200);
 });

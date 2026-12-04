@@ -48,29 +48,24 @@ class APIClient {
     return headers;
   }
 
-  async request(method, endpoint, data = null) {
-    try {
-      const options = {
-        method,
-        headers: this.getHeaders(),
-      };
+  async request(method, endpoint, data = null, includeAuth = true) {
+    const token = includeAuth ? this.token : null;
+    const options = { method, headers: this.getHeaders(includeAuth) };
 
-      if (data) {
-        options.body = JSON.stringify(data);
-      }
+    if (data) options.body = JSON.stringify(data);
+    const response = await fetch(`${API_URL}${endpoint}`, options);
 
-      const response = await fetch(`${API_URL}${endpoint}`, options);
-
-      if (!response.ok) {
-        const error = await response.json();
-        throw new Error(error.error || `API error: ${response.status}`);
-      }
-
-      return await response.json();
-    } catch (error) {
-      console.error(`API request failed: ${method} ${endpoint}`, error);
-      throw error;
+    if (response.status === 401 && token && token === this.token) {
+      this.clearToken();
+      localStorage.removeItem('user');
+      window.dispatchEvent(new Event('vitality-session-ended'));
     }
+    if (!response.ok) {
+      const error = await response.json();
+      throw new Error(error.error || `API error: ${response.status}`);
+    }
+
+    return response.json();
   }
 }
 
@@ -128,32 +123,5 @@ class EntityAPI {
     return this.client.request('POST', '/auth/reset-password', { token, newPassword }, false);
   }
 }
-
-// Override request method for auth to not require token
-const originalRequest = APIClient.prototype.request;
-APIClient.prototype.request = async function(method, endpoint, data = null, includeAuth = true) {
-  try {
-    const options = {
-      method,
-      headers: this.getHeaders(includeAuth),
-    };
-
-    if (data) {
-      options.body = JSON.stringify(data);
-    }
-
-    const response = await fetch(`${API_URL}${endpoint}`, options);
-
-    if (!response.ok) {
-      const error = await response.json();
-      throw new Error(error.error || `API error: ${response.status}`);
-    }
-
-    return await response.json();
-  } catch (error) {
-    console.error(`API request failed: ${method} ${endpoint}`, error);
-    throw error;
-  }
-};
 
 export const apiClient = new APIClient();
