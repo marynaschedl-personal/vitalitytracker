@@ -9,6 +9,7 @@ let baseUrl;
 let fixtures;
 
 before(async () => {
+  process.env.RELEASE_REVISION = 'a'.repeat(40);
   fixtures = await createTestApp();
   server = fixtures.app.listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -41,6 +42,12 @@ test('health and registration, duplicate handling, and login', async () => {
   assert.equal((await login(email)).status, 200);
   assert.equal((await login(email, 'incorrect')).status, 401);
   assert.equal((await request('/auth/register', { method: 'POST', body: { email: 'bad' } })).status, 400);
+});
+
+test('readiness verifies the database and exposes the configured deployment revision', async () => {
+  assert.deepEqual(await request('/readiness'), {
+    status: 200, body: { status: 'ok', revision: 'a'.repeat(40) },
+  });
 });
 
 test('missing and expired sessions are rejected', async () => {

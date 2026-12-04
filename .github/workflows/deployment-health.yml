@@ -1,0 +1,39 @@
+name: Verify deployment
+on:
+  deployment_status:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Environment to verify
+        type: choice
+        options: [staging, production]
+        required: true
+      revision:
+        description: Expected API commit SHA
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'deployment_status' && github.event.deployment_status.state == 'success' &&
+      (github.event.deployment.environment == 'staging' || github.event.deployment.environment == 'production'))
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.target || github.event.deployment.environment }}-verification
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/heads/main
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node scripts/verify-deployment.js
+        env:
+          VERIFY_FRONTEND_ORIGIN: ${{ vars.FRONTEND_ORIGIN }}
+          VERIFY_API_ORIGIN: ${{ vars.API_ORIGIN }}
+          VERIFY_REVISION: ${{ inputs.revision || github.event.deployment.sha }}
