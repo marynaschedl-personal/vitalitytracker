@@ -17,9 +17,6 @@ export function AuthProvider({ children }) {
         setIsLoadingPublicSettings(true);
         setIsLoadingAuth(true);
 
-        // Seed demo users on first app load
-        await seedDemoUsers();
-
         // Simulate checking auth status
         const savedUser = localStorage.getItem('user');
         if (savedUser) {
@@ -38,29 +35,6 @@ export function AuthProvider({ children }) {
 
     checkAuth();
   }, []);
-
-  const seedDemoUsers = async () => {
-    try {
-      // Try to create demo users (backend will handle duplicates)
-      try {
-        await apiClient.entities.User.register('demo@example.com', 'demo123', 'Demo User');
-        apiClient.clearToken();
-      } catch (e) {
-        // User may already exist, that's ok
-        console.log('Demo user creation info:', e.message);
-      }
-
-      try {
-        await apiClient.entities.User.register('maryna.schedl@gmail.com', 'Maryna123!', 'Maryna Schedl');
-        apiClient.clearToken();
-      } catch (e) {
-        // User may already exist, that's ok
-        console.log('Maryna user creation info:', e.message);
-      }
-    } catch (error) {
-      console.log('Demo user setup completed:', error.message);
-    }
-  };
 
   const register = async (email, password) => {
     try {
