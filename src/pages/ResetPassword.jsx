@@ -54,11 +54,12 @@ export default function ResetPassword() {
 
   if (!token) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-background px-4">
+      <div className="min-h-screen flex items-center justify-center bg-[#f7f6f0] text-[#23372d] px-4 py-10">
         <div className="max-w-md w-full">
-          <div className="text-center mb-8">
-            <h1 className="text-4xl font-bold text-primary mb-2">{t('reset_app_name')}</h1>
-            <p className="text-muted-foreground">{t('reset_title')}</p>
+          <div className="mb-5 text-center"><Link to="/" className="text-sm text-[#294d3a] underline underline-offset-4">Vitality Tracker</Link></div>
+        <div className="text-center mb-6">
+            <h1 className="font-serif text-3xl font-semibold text-[#23372d] mb-2">{t('reset_app_name')}</h1>
+            <p className="text-[#52655a]">{t('reset_title')}</p>
           </div>
 
           <div className="bg-card border border-border rounded-lg p-6 text-center">
@@ -78,20 +79,21 @@ export default function ResetPassword() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background px-4">
+    <div className="min-h-screen flex items-center justify-center bg-[#f7f6f0] text-[#23372d] px-4 py-10">
       <div className="max-w-md w-full">
-        <div className="text-center mb-8">
-          <h1 className="text-4xl font-bold text-primary mb-2">{t('reset_app_name')}</h1>
-          <p className="text-muted-foreground">{t('reset_create_title')}</p>
+        <div className="text-center mb-6">
+          <h1 className="font-serif text-3xl font-semibold text-[#23372d] mb-2">{t('reset_app_name')}</h1>
+          <p className="text-[#52655a]">{t('reset_create_title')}</p>
         </div>
 
-        <form onSubmit={handleSubmit} className="bg-card border border-border rounded-lg p-6 space-y-4">
+        <form onSubmit={handleSubmit} className="bg-[#fffefa] border border-[#dce4d9] rounded-2xl p-6 sm:p-8 space-y-4">
           {!success ? (
             <>
               <div>
-                <label className="block text-sm font-medium text-foreground mb-2">{t('reset_new_password_label')}</label>
+                <label className="block text-sm font-medium text-[#23372d] mb-2">{t('reset_new_password_label')}</label>
                 <div className="relative">
                   <Input
+                className="min-h-11 border-[#cbd6c9] bg-[#fffefa] text-[#23372d] placeholder:text-[#52655a] focus-visible:ring-[#719378] pr-10"
                     type={showPassword ? 'text' : 'password'}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
@@ -102,7 +104,7 @@ export default function ResetPassword() {
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors disabled:opacity-50"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[#52655a] hover:text-[#23372d] transition-colors disabled:opacity-50"
                     disabled={loading}
                   >
                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -111,9 +113,10 @@ export default function ResetPassword() {
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-foreground mb-2">{t('reset_confirm_password_label')}</label>
+                <label className="block text-sm font-medium text-[#23372d] mb-2">{t('reset_confirm_password_label')}</label>
                 <div className="relative">
                   <Input
+                className="min-h-11 border-[#cbd6c9] bg-[#fffefa] text-[#23372d] placeholder:text-[#52655a] focus-visible:ring-[#719378] pr-10"
                     type={showConfirmPassword ? 'text' : 'password'}
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
@@ -124,7 +127,7 @@ export default function ResetPassword() {
                   <button
                     type="button"
                     onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors disabled:opacity-50"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[#52655a] hover:text-[#23372d] transition-colors disabled:opacity-50"
                     disabled={loading}
                   >
                     {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -133,12 +136,12 @@ export default function ResetPassword() {
               </div>
 
               {error && (
-                <div className="p-3 bg-destructive/10 border border-destructive/20 rounded-lg text-sm text-destructive">
+                <div className="p-3 bg-[#fae8e2] border border-[#e7c5b9] rounded-lg text-sm text-[#8b3020]">
                   {error}
                 </div>
               )}
 
-              <Button type="submit" disabled={loading} className="w-full">
+              <Button type="submit" disabled={loading} className="w-full min-h-11 rounded-full bg-[#294d3a] text-white hover:bg-[#183b2a]">
                 {loading ? t('reset_resetting') : t('reset_button')}
               </Button>
             </>
@@ -154,8 +157,8 @@ export default function ResetPassword() {
           )}
 
           {!success && (
-            <div className="text-center text-xs text-muted-foreground mt-4">
-              <Link to="/login" className="text-primary hover:underline font-medium">
+            <div className="text-center text-xs text-[#52655a] mt-4">
+              <Link to="/login" className="text-[#294d3a] hover:underline font-medium">
                 {t('reset_back_to_login')}
               </Link>
             </div>
