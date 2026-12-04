@@ -637,6 +637,17 @@ app.get('/api/health', (req, res) => {
   res.json({ status: 'ok' });
 });
 
+app.get('/api/readiness', async (_req, res) => {
+  const revision = process.env.RELEASE_REVISION || process.env.RENDER_GIT_COMMIT ||
+    process.env.RAILWAY_GIT_COMMIT_SHA || process.env.VERCEL_GIT_COMMIT_SHA;
+  try {
+    await query('SELECT 1');
+    res.json({ status: 'ok', revision: /^[a-f0-9]{40}$/.test(revision ?? '') ? revision : null });
+  } catch {
+    res.status(503).json({ status: 'unavailable' });
+  }
+});
+
 if (pilotCheckout) {
   const frontend = fileURLToPath(new URL('../dist/', import.meta.url));
   const staticFrontend = express.static(frontend);
