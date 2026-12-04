@@ -12,6 +12,7 @@ export default function Pilot() {
   const [dashboard, setDashboard] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [recovery, setRecovery] = useState('');
 
   async function refresh() {
     setBusy(true);
@@ -19,6 +20,7 @@ export default function Pilot() {
     try {
       const current = await apiClient.request('GET', '/pilot/status');
       setState(current.state);
+      if (current.state !== 'pending') setRecovery('');
       setDashboard('');
       if (current.entitled) {
         const access = await apiClient.request('GET', '/pilot/access');
@@ -36,13 +38,26 @@ export default function Pilot() {
   }, [user]);
 
   async function checkout() {
+    setRecovery('');
     setBusy(true);
     setError('');
     try {
       const { url } = await apiClient.request('POST', '/pilot/checkout');
       window.location.assign(url);
     } catch (error) {
-      setError(error.message);
+      switch (error.code) {
+        case 'checkout_status_changed':
+          await refresh();
+          return;
+        case 'checkout_awaiting_confirmation':
+          setRecovery('confirmation');
+          break;
+        case 'checkout_reconciliation_required':
+          setRecovery('reconciliation');
+          break;
+        default:
+          setRecovery('retry');
+      }
       setBusy(false);
     }
   }
@@ -61,16 +76,19 @@ export default function Pilot() {
       )}
       {user && (
         <div className="space-y-4">
-          {params.get('checkout') === 'cancelled' && state === 'pending' &&
+          {!recovery && params.get('checkout') === 'cancelled' && state === 'pending' &&
             <p>You left checkout before finishing. You can reopen it.</p>}
-          {params.get('checkout') === 'returned' && state === 'pending' &&
+          {(recovery === 'confirmation' || (!recovery && params.get('checkout') === 'returned' && state === 'pending')) &&
             <p>Waiting for payment confirmation.</p>}
+          {recovery === 'retry' && <p role="alert">Checkout is temporarily unavailable. You can try again.</p>}
+          {recovery === 'reconciliation' &&
+            <p role="alert">This checkout needs review. Contact pilot support before trying another payment.</p>}
           {state === 'refunded' && <p>This purchase was refunded.</p>}
           {dashboard && <Link className="underline" to={dashboard}>Pilot access active. Open dashboard</Link>}
-          {(state === 'available' || state === 'pending') && (
+          {(state === 'available' || state === 'pending') && !['confirmation', 'reconciliation'].includes(recovery) && (
             <button type="button" className="rounded bg-primary px-4 py-2 text-primary-foreground"
               disabled={busy} onClick={checkout}>
-              {state === 'pending' ? 'Reopen test checkout' : 'Start test checkout'}
+              {recovery === 'retry' ? 'Retry test checkout' : state === 'pending' ? 'Reopen test checkout' : 'Start test checkout'}
             </button>
           )}
           <button type="button" className="block underline" disabled={busy} onClick={refresh}>

@@ -62,16 +62,16 @@ export function createPilotCheckout(env = process.env) {
     res.json({ message: 'Your pilot access is active.', dashboard: '/' });
   });
 
-  routes.post('/checkout', async (req, res) => {
+  async function getOrCreateOrder(userId) {
     await query(`INSERT INTO pilot_orders (id, user_id) VALUES ($1, $2)
-      ON CONFLICT (user_id) WHERE state <> 'expired' DO NOTHING`, [randomUUID(), req.userId]);
+      ON CONFLICT (user_id) WHERE state <> 'expired' DO NOTHING`, [randomUUID(), userId]);
     const { rows: [order] } = await query(
-      "SELECT * FROM pilot_orders WHERE user_id = $1 AND state <> 'expired'", [req.userId]
+      "SELECT * FROM pilot_orders WHERE user_id = $1 AND state <> 'expired'", [userId]
     );
-    if (!order || order.state !== 'pending') {
-      return res.status(409).json({ error: 'A pilot purchase already exists or is changing state' });
-    }
+    return order;
+  }
 
+  async function getCheckoutSession(order) {
     let session;
     if (order.stripe_session_id) {
       session = await stripe.checkout.sessions.retrieve(order.stripe_session_id);
@@ -79,7 +79,7 @@ export function createPilotCheckout(env = process.env) {
       // Avoid creating a second session if an earlier response was lost and Stripe's
       // idempotency key may have expired. Reconcile this order from Stripe instead.
       if (Date.now() - new Date(order.created_at).getTime() >= 23 * 60 * 60 * 1000) {
-        return res.status(409).json({ error: 'Checkout needs reconciliation' });
+        return null;
       }
 
       session = await stripe.checkout.sessions.create({
@@ -94,20 +94,43 @@ export function createPilotCheckout(env = process.env) {
         success_url: new URL('?checkout=returned', pilotUrl).href,
         cancel_url: new URL('?checkout=cancelled', pilotUrl).href,
       }, { idempotencyKey: `pilot-${order.id}` });
-
-      await query(`UPDATE pilot_orders SET stripe_session_id = $1
-        WHERE id = $2 AND (stripe_session_id IS NULL OR stripe_session_id = $1)`,
-      [session.id, order.id]);
     }
 
-    if (session.status === 'expired') {
-      await expireOrder(order.id, session.id);
-      return res.status(409).json({ error: 'Checkout expired. Please try again.' });
+    return session;
+  }
+
+  routes.post('/checkout', async (req, res) => {
+    // A provider-confirmed expiry frees the active order slot. Bound recovery
+    // so a provider returning repeated expiries cannot trigger a request loop.
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const order = await getOrCreateOrder(req.userId);
+      if (!order || order.state !== 'pending') {
+        return res.status(409).json({ error: 'A pilot purchase already exists or is changing state', code: 'checkout_status_changed' });
+      }
+
+      const session = await getCheckoutSession(order);
+      if (!session) {
+        return res.status(409).json({ error: 'Checkout needs reconciliation', code: 'checkout_reconciliation_required' });
+      }
+      if (session.livemode !== false || session.mode !== 'payment' || session.metadata?.pilotOrderId !== order.id) {
+        return res.status(503).json({ error: 'Pilot checkout is temporarily unavailable' });
+      }
+      if (!order.stripe_session_id) {
+        await query(`UPDATE pilot_orders SET stripe_session_id = $1
+          WHERE id = $2 AND (stripe_session_id IS NULL OR stripe_session_id = $1)`,
+        [session.id, order.id]);
+      }
+      if (session.status === 'expired') {
+        await expireOrder(order.id, session.id);
+        continue;
+      }
+      if (session.status !== 'open' || !session.url) {
+        return res.status(409).json({ error: 'Checkout is awaiting payment confirmation', code: 'checkout_awaiting_confirmation' });
+      }
+      return res.json({ url: session.url });
     }
-    if (session.livemode !== false || session.status !== 'open' || !session.url) {
-      return res.status(409).json({ error: 'Checkout is awaiting payment confirmation' });
-    }
-    res.json({ url: session.url });
+
+    return res.status(409).json({ error: 'Checkout expired. Please try again.' });
   });
 
   async function expireOrder(orderId, sessionId) {

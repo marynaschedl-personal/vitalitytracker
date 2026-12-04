@@ -10,6 +10,8 @@ const orders = new Map();
 const stripe = new Stripe('sk_test_synthetic');
 let requestsToCreate = 0;
 let createFailure;
+let loseCreateResponse = false;
+let wrongSessionMetadata = false;
 let app, server, api;
 
 before(async () => {
@@ -36,6 +38,10 @@ before(async () => {
             };
             orders.set(idempotencyKey, session);
             sessions.set(id, session);
+            if (loseCreateResponse) {
+              throw Object.assign(new Error('Synthetic connection loss'), { type: 'StripeConnectionError' });
+            }
+            if (wrongSessionMetadata) return { ...session, metadata: { pilotOrderId: 'wrong-order' } };
             return session;
           },
           retrieve: async (id) => sessions.get(id),
@@ -168,4 +174,72 @@ test('checkout failures log safe Stripe metadata and allow retry', async () => {
     errors.mock.restore();
   }
   assert.equal((await checkout(buyer)).status, 200);
+});
+
+test('concurrent retries replace an expired session even before its webhook arrives', async () => {
+  const buyer = await register('pilot-expired-retry@example.test');
+  const original = await checkout(buyer);
+  const old = sessions.get(new URL(original.body.url).pathname.slice(1));
+  old.status = 'expired';
+
+  const retries = await Promise.all([checkout(buyer), checkout(buyer)]);
+  assert.deepEqual(retries.map(result => result.status), [200, 200]);
+  assert.equal(retries[0].body.url, retries[1].body.url);
+  assert.notEqual(retries[0].body.url, original.body.url);
+  await webhook('checkout.session.expired', old);
+  assert.equal((await checkout(buyer)).body.url, retries[0].body.url);
+});
+
+test('retry after an ambiguous response reuses the order and cannot grant access', async () => {
+  const buyer = await register('pilot-ambiguous@example.test');
+  const existingSessions = sessions.size;
+  const errors = mock.method(console, 'error', () => {});
+  loseCreateResponse = true;
+  try {
+    assert.equal((await checkout(buyer)).status, 503);
+  } finally {
+    loseCreateResponse = false;
+    errors.mock.restore();
+  }
+
+  const recovered = await checkout(buyer);
+  assert.equal(recovered.status, 200);
+  assert.equal(sessions.size, existingSessions + 1);
+  const session = sessions.get(new URL(recovered.body.url).pathname.slice(1));
+  session.status = 'complete';
+  assert.deepEqual(await checkout(buyer), {
+    status: 409,
+    body: { error: 'Checkout is awaiting payment confirmation', code: 'checkout_awaiting_confirmation' },
+  });
+  assert.equal((await access(buyer)).status, 403);
+});
+
+test('stale ambiguous orders require reconciliation before another provider request', async () => {
+  const buyer = await register('pilot-stale@example.test');
+  await app.database.query(`INSERT INTO pilot_orders (id, user_id, created_at)
+    SELECT gen_random_uuid(), id, now() - interval '24 hours' FROM users WHERE email = $1`,
+    ['pilot-stale@example.test']);
+  const calls = requestsToCreate;
+  assert.deepEqual(await checkout(buyer), {
+    status: 409, body: { error: 'Checkout needs reconciliation', code: 'checkout_reconciliation_required' },
+  });
+  assert.equal(requestsToCreate, calls);
+});
+
+test('checkout rejects an unrelated provider session before associating it with the order', async () => {
+  const email = 'pilot-wrong-session@example.test';
+  const buyer = await register(email);
+  wrongSessionMetadata = true;
+  try {
+    assert.equal((await checkout(buyer)).status, 503);
+  } finally {
+    wrongSessionMetadata = false;
+  }
+  const { rows } = await app.database.query(`SELECT stripe_session_id FROM pilot_orders
+    JOIN users ON users.id = pilot_orders.user_id WHERE users.email = $1`, [email]);
+  assert.deepEqual(rows, [{ stripe_session_id: null }]);
+  assert.equal((await access(buyer)).status, 403);
+  const calls = requestsToCreate;
+  assert.equal((await checkout(buyer)).status, 200);
+  assert.equal(requestsToCreate, calls + 1);
 });
