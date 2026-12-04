@@ -9,6 +9,7 @@ let baseUrl;
 let fixtures;
 
 before(async () => {
+  process.env.PRODUCT_ANALYTICS_ENABLED = 'true';
   fixtures = await createTestApp();
   server = fixtures.app.listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -93,4 +94,16 @@ test('password reset is private, expires, and can be consumed only once', async 
   assert.equal((await request('/daily-reports', { token: account.body.token })).status, 401);
   const newSession = await login(email, candidates[results.findIndex(result => result.status === 200)]);
   assert.equal((await request('/daily-reports', { token: newSession.body.token })).status, 200);
+});
+
+test('product analytics accept only named events and store daily counts', async () => {
+  const { body: { token } } = await register('analytics@example.test');
+  const track = (body, auth = token) => request('/product-events', { method: 'POST', token: auth, body });
+  assert.equal((await track({ event: 'pilot_viewed' }, '')).status, 401);
+  assert.equal((await track({ event: 'measurements_viewed' })).status, 400);
+  assert.equal((await track({ event: 'pilot_viewed', notes: 'synthetic health data' })).status, 400);
+  assert.equal((await track({ event: 'pilot_viewed' })).status, 200);
+  assert.equal((await track({ event: 'pilot_viewed' })).status, 200);
+  assert.deepEqual((await fixtures.database.query('SELECT event, count FROM product_event_counts')).rows,
+    [{ event: 'pilot_viewed', count: 2 }]);
 });
