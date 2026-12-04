@@ -85,9 +85,10 @@ export default function Steps(){
     </section>
     <section className="mt-5 rounded-2xl bg-[#fffefa] p-4 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">{tr("Daily activity","Дневная активность")}</h2><div className="flex rounded-lg bg-[#edf0e8] p-1">{[7,30].map(n=><button type="button" key={n} aria-pressed={period===n} onClick={()=>setPeriod(n)} className={`rounded-md px-3 py-1.5 text-xs ${period===n?"bg-[#294d3a] text-white":""}`}>{n} {tr("days","дн.")}</button>)}</div></div>
-      <div className="mt-4 flex items-baseline gap-2"><p className="text-2xl font-semibold tabular-nums">{avg===null?"—":number(avg)}</p><span className="text-xs text-[#52655a]">{tr("average per recorded day","в среднем за день с записью")}</span></div>
+      <div className="mt-4 flex items-baseline gap-2"><p className="text-2xl font-semibold tabular-nums">{avg===null?"—":number(avg)}</p><span className="text-xs text-[#52655a]">{tr("average per day with a report","в среднем за день с отчётом")}</span></div>
       {logged.length?<div className="mt-4 flex h-32 items-end gap-1" role="img" aria-label={tr("Daily step counts","Количество шагов по дням")}>{days.map((d,i)=><div key={d.key} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1"><div className="flex w-full flex-1 items-end"><div title={d.key+": "+(d.steps===null?tr("No entry","Нет записи"):number(d.steps))} className={`w-full rounded-t-sm ${d.steps===null?"bg-[#e1e5dc]":d.key===today?"bg-[#294d3a]":"bg-[#89a38b]"}`} style={{height:d.steps===null?"3px":Math.max(3,d.steps/max*100)+"%"}}/></div>{(period===7||i%5===0||i===period-1)&&<span className="text-[10px] text-[#52655a]">{d.label}</span>}</div>)}</div>:<p className="mt-4 rounded-lg bg-[#f7f6f0] p-4 text-sm text-[#52655a]">{tr("No steps recorded in this period. Add your first entry above to see your activity here.","За этот период нет записей. Добавьте шаги выше.")}</p>}
-      {logged.length>0&&<p className="mt-3 text-xs text-[#52655a]">{logged.length}/{period} {tr("days with recorded values","дней с записями")}</p>}
+      {logged.length>0&&<p className="mt-3 text-xs text-[#52655a]">{logged.length}/{period} {tr("days with report values","дней с отчётами")}</p>}
+      {logged.length>0&&<p className="mt-1 text-xs text-[#52655a]">{tr("A zero may represent an unfilled daily report.","Ноль может означать незаполненный дневной отчёт.")}</p>}
     </section>
     </>}
   </div></section>;
