@@ -167,8 +167,11 @@ API with a dedicated Neon database containing synthetic data only.
    frontend, `STRIPE_SECRET_KEY` to the Stripe sandbox key and
    `STRIPE_WEBHOOK_SECRET` to the signing secret for that destination. Enter
    secret values only in staging settings.
-3. Build the staging frontend with `VITE_PILOT_CHECKOUT_ENABLED=true` and
-   `VITE_API_URL` set to the staging API base including `/api`. Open `/pilot`,
+3. To serve the staging website and API on one Render service, set
+   `FRONTEND_URL` to the staging service origin, `VITE_API_URL=/api`, and
+   `VITE_PILOT_CHECKOUT_ENABLED=true` on that service. Build with
+   `npm ci && npm run build` and start with `npm start`. The backend serves the
+   built website when the test-mode backend flag is enabled. Open `/pilot`,
    create a synthetic account, and start checkout. The server sets the price
    to EUR 19.00 as a one-time card payment.
 4. In the Stripe sandbox, test return without paying, resume, payment, webhook

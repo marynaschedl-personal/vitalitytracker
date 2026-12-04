@@ -3,7 +3,7 @@ import cors from 'cors';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { createHash, randomBytes } from 'node:crypto';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Resend } from 'resend';
 import { query, initializeDatabase } from './db-neon.js';
 import { createPilotCheckout, initializePilotCheckout } from './pilot-checkout.js';
@@ -627,6 +627,19 @@ app.post('/api/feedback', async (req, res) => {
 app.get('/api/health', (req, res) => {
   res.json({ status: 'ok' });
 });
+
+if (pilotCheckout) {
+  const frontend = fileURLToPath(new URL('../dist/', import.meta.url));
+  const staticFrontend = express.static(frontend);
+  app.use((req, res, next) => {
+    if (req.path === '/api' || req.path.startsWith('/api/')) return next();
+    staticFrontend(req, res, next);
+  });
+  app.get(/^(?!\/api(?:\/|$))\/(?:[^.]*$)/, (req, res, next) => {
+    if (!req.accepts('html')) return next();
+    res.sendFile('index.html', { root: frontend });
+  });
+}
 
 // Start server
 const PORT = process.env.PORT || 3001;
