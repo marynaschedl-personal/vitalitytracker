@@ -1,6 +1,5 @@
 import { useNavigate } from 'react-router-dom';
 import { useLanguage } from '@/lib/LanguageContext';
-import { useAuth } from '@/lib/AuthContext';
 import { Button } from '@/components/ui/button';
 import FeedbackButton from '@/components/FeedbackButton';
 import { motion } from 'framer-motion';
@@ -22,21 +21,7 @@ const colors = {
 export default function Landing() {
   const navigate = useNavigate();
   const { t } = useLanguage();
-  const { login } = useAuth();
 
-  const handleDemoLogin = async (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    try {
-      console.log('Starting demo login...');
-      const result = await login('demo@example.com', 'demo123');
-      console.log('Login successful:', result);
-      navigate('/');
-    } catch (err) {
-      console.error('Demo login failed:', err);
-      alert('Demo login failed: ' + err.message);
-    }
-  };
 
   // Animation variants
   const fadeInUp = {
@@ -119,20 +104,6 @@ export default function Landing() {
               }}
             >
               {t('landing_login_btn')}
-            </Button>
-            <Button
-              type="button"
-              onClick={handleDemoLogin}
-              style={{
-                background: '#3B82F6',
-                color: 'white',
-                padding: '0.75rem 1.5rem',
-                fontSize: '1rem',
-                fontWeight: 600,
-                cursor: 'pointer',
-              }}
-            >
-              Demo
             </Button>
           </div>
         </div>
