@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { ArrowLeft, Check, ChevronDown } from "lucide-react";
 import { applyTheme } from "@/lib/theme";
 import { useAuth } from "@/lib/AuthContext";
@@ -7,6 +7,7 @@ import { useLanguage } from "@/lib/LanguageContext";
 import { apiClient } from "@/api/apiClient";
 import DashboardCard from "@/components/ui/DashboardCard";
 import moment from "moment";
+import { pilotPreviewEnabled } from "./Pilot";
 
 // Version history
 const VERSION_HISTORY = [
@@ -324,6 +325,7 @@ export default function Settings() {
       >
         {t('nav_logout')}
       </button>
+      {pilotPreviewEnabled && <Link to="/pilot" className="block text-center underline">Pilot checkout</Link>}
     </div>
   );
 }

@@ -79,3 +79,22 @@ test('an expired or revoked session returns the mobile user to sign-in', async (
   await expect(page).toHaveURL('/login');
   await expect(page.locator('input[type=email]')).toHaveValue('');
 });
+
+test('pilot displays the one-time offer and returns a test signup to checkout', async ({ page }) => {
+  await page.route('http://127.0.0.1:3100/api/pilot/status', route =>
+    route.fulfill({
+      json: { state: 'available', entitled: false },
+      headers: { 'Access-Control-Allow-Origin': '*' },
+    })
+  );
+  await page.goto('/pilot');
+  await expect(page.getByText('€19 one-time payment')).toBeVisible();
+  await page.getByRole('link', {name: 'Create a test account'}).click();
+  await page.locator('input[type=email]').fill('browser-pilot@example.test');
+  const fields = page.locator('input[type=password]');
+  await fields.nth(0).fill('Synthetic-password');
+  await fields.nth(1).fill('Synthetic-password');
+  await page.locator('button[type=submit]').click();
+  await expect(page).toHaveURL('/pilot');
+  await expect(page.getByRole('button', { name: 'Start test checkout' })).toBeVisible();
+});
