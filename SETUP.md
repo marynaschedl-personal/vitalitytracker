@@ -1,5 +1,23 @@
 # VitalityTracker - Setup & Run Guide
 
+## Release and post-deployment checks
+
+- Choose a semantic version (`vMAJOR.MINOR.PATCH`) and create its tag on the
+  approved main commit. Run **Draft release** from main at that commit to
+  generate the changelog into a GitHub draft release. Review its notes before
+  publishing. The workflow does not deploy.
+- Configure `FRONTEND_ORIGIN` and `API_ORIGIN` separately in the GitHub
+  environments `staging-verification` and `production-verification`. The API
+  reports a provider-supplied commit SHA or `RELEASE_REVISION` from build
+  provenance. Wire deployment success reporting to the corresponding GitHub
+  deployment environment (`staging` or `production`), or dispatch **Verify
+  deployment** manually from main with the expected API commit SHA. Verification
+  checks the frontend shell and a database-backed API readiness endpoint.
+- Before enabling production automation, enforce explicit owner approval in the
+  deployment provider or a GitHub `production` environment with required
+  reviewers, and disable provider auto-deploy paths that bypass that approval.
+  Production promotion remains an owner-controlled action.
+
 ## Quick Start
 
 ### 1. Install Dependencies
@@ -186,21 +204,3 @@ The production service must keep the pilot flags disabled. The paid pilot entry
 point is server-gated and the existing tracking dashboard remains available
 under its current access rules. Before customer use, confirm the paid offer and
 entitlement scope, tax treatment, refund terms, and consumer/privacy disclosures.
-
-## Release and post-deployment checks
-
-- Choose a semantic version (`vMAJOR.MINOR.PATCH`) and create its tag on the
-  approved main commit. Run **Draft release** from main at that commit to
-  generate the changelog into a GitHub draft release. Review its notes before
-  publishing. The workflow does not deploy.
-- Configure `FRONTEND_ORIGIN` and `API_ORIGIN` separately in the GitHub
-  environments `staging-verification` and `production-verification`. The API
-  reports a provider-supplied commit SHA or `RELEASE_REVISION` from build
-  provenance. Wire deployment success reporting to the corresponding GitHub
-  deployment environment (`staging` or `production`), or dispatch **Verify
-  deployment** manually from main with the expected API commit SHA. Verification
-  checks the frontend shell and a database-backed API readiness endpoint.
-- Before enabling production automation, enforce explicit owner approval in the
-  deployment provider or a GitHub `production` environment with required
-  reviewers, and disable provider auto-deploy paths that bypass that approval.
-  Production promotion remains an owner-controlled action.
