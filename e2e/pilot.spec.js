@@ -1,0 +1,67 @@
+import { expect, test } from '@playwright/test';
+
+test.beforeEach(async ({ context }) => {
+  await context.route('**/*', (route) => {
+    const { origin } = new URL(route.request().url());
+    return ['http://127.0.0.1:4173', 'http://127.0.0.1:3100'].includes(origin)
+      ? route.continue()
+      : route.abort();
+  });
+});
+
+async function register(page, email) {
+  await page.goto('/register');
+  await page.locator('input[type=email]').fill(email);
+  const fields = page.locator('input[type=password]');
+  await fields.nth(0).fill('Synthetic-password');
+  await fields.nth(1).fill('Synthetic-password');
+  await page.locator('button[type=submit]').click();
+  await expect(page).toHaveURL('/');
+}
+
+async function openSteps(page) {
+  await page.goto('/steps');
+  await expect(page.getByRole('heading', { name: 'Steps' })).toBeVisible();
+  await page.getByRole('button', { name: 'Edit', exact: true }).first().click();
+  return page.getByRole('spinbutton');
+}
+
+test('mobile signup, saved steps, clean login, and account separation', async ({ page }) => {
+  await register(page, 'mobile-owner@example.test');
+  const steps = await openSteps(page);
+  await steps.fill('2345');
+  const save = page.waitForResponse(response =>
+    response.url().includes('/api/daily-reports') && response.request().method() === 'POST'
+  );
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  expect((await save).status()).toBe(201);
+
+  await page.goto('/settings');
+  await page.getByRole('button', { name: 'Logout', exact: true }).click();
+  await expect(page).toHaveURL('/login');
+  await expect(page.locator('input[type=email]')).toHaveValue('');
+  await expect(page.locator('input[type=password]')).toHaveValue('');
+  await page.locator('input[type=email]').fill('mobile-owner@example.test');
+  await page.locator('input[type=password]').fill('Synthetic-password');
+  await page.getByRole('button', { name: 'Login', exact: true }).click();
+  await expect(page).toHaveURL('/');
+  await expect(await openSteps(page)).toHaveValue('2345');
+
+  await page.goto('/settings');
+  await page.getByRole('button', { name: 'Logout', exact: true }).click();
+  await expect(page).toHaveURL('/login');
+  await register(page, 'mobile-other@example.test');
+  await expect(await openSteps(page)).toHaveValue('0');
+});
+
+test('manifest and service worker load on the mobile viewport', async ({ page }) => {
+  await page.goto('/');
+  const manifestUrl = await page.locator('link[rel=manifest]').getAttribute('href');
+  expect(manifestUrl).toBe('/manifest.json');
+  const response = await page.request.get(manifestUrl);
+  const manifest = await response.json();
+  expect(manifest).toMatchObject({ start_url: '/', display: 'standalone' });
+  await expect.poll(() => page.evaluate(async () =>
+    (await navigator.serviceWorker.getRegistration())?.active?.state
+  )).toBe('activated');
+});

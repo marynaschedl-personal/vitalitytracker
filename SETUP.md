@@ -30,6 +30,10 @@ The app will start at `http://localhost:5173`
 ### 4. Run isolated API QA
 Use Node.js 24 and run `npm test`. The suite runs the Express routes against in-memory PostgreSQL with synthetic accounts and a mock mail provider.
 
+For the mobile browser suite, run `npx playwright install chromium` and `npm run test:browser`.
+To use an installed Chromium, set `PLAYWRIGHT_CHROMIUM_EXECUTABLE` to its absolute path.
+The suite builds the frontend and starts an isolated API on loopback ports 4173 and 3100.
+
 ## Features
 
 ### ✅ Home Page
