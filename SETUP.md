@@ -194,3 +194,22 @@ and `VITE_PRODUCT_ANALYTICS_ENABLED=true` on the matching frontend. Use each
 environment's own API and database. Only the names of three pilot events are
 accepted. The API stores UTC daily totals without user IDs, health inputs,
 feedback, URLs, or provider identifiers. Repeat visits count as separate events.
+
+## Feedback operations
+
+Set `OPERATIONS_ADMIN_USER_IDS` to the comma-separated IDs of existing trusted
+staff accounts in that environment. Keep the staging and production account
+lists and databases separate. Staff can open `/operations` to see aggregated
+activity and review the 50 newest feedback reports.
+
+Issue creation is disabled until both `FEEDBACK_GITHUB_REPOSITORY` and
+`FEEDBACK_GITHUB_TOKEN` are configured on the backend. Use a separate sandbox
+repository for staging and a token restricted to issue writing on its target
+repository. A staff member chooses a category and explicitly approves each
+issue. GitHub receives the category and a random reconciliation reference.
+Feedback text, ratings, and account details stay in the application database.
+
+If issue creation is unconfirmed, search the target repository for the displayed
+reference and enter the matching issue number in the dashboard. The application
+verifies the reference and blocks duplicate approval attempts while the result
+is unknown.

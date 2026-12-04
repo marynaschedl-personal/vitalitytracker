@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { after, before, test } from 'node:test';
+import { after, before, mock, test } from 'node:test';
 import { createTestApp } from '../test-support/isolated-api.js';
 import jwt from 'jsonwebtoken';
 
@@ -9,8 +9,7 @@ let baseUrl;
 let fixtures;
 
 before(async () => {
-  process.env.PRODUCT_ANALYTICS_ENABLED = 'true';
-  fixtures = await createTestApp();
+  fixtures = await createTestApp({ analytics: true, adminIds: '5000', mockIssueExport: true });
   server = fixtures.app.listen(0, '127.0.0.1');
   await once(server, 'listening');
   baseUrl = 'http://127.0.0.1:' + server.address().port + '/api';
@@ -106,4 +105,75 @@ test('product analytics accept only named events and store daily counts', async 
   assert.equal((await track({ event: 'pilot_viewed' })).status, 200);
   assert.deepEqual((await fixtures.database.query('SELECT event, count FROM product_event_counts')).rows,
     [{ event: 'pilot_viewed', count: 2 }]);
+});
+
+test('only an admin can triage feedback and approval sends one category-only issue', async () => {
+  await fixtures.database.query("SELECT setval(pg_get_serial_sequence('users', 'id'), 4999)");
+  const admin = (await register('operations-admin@example.test')).body.token;
+  const customer = (await register('operations-customer@example.test')).body.token;
+  const submit = (body) => request('/feedback', { method: 'POST', token: customer, body });
+  assert.equal((await submit({ message: 123 })).status, 400);
+  assert.equal((await submit({ message: 'Valid text', rating: 7 })).status, 400);
+  const saved = await submit({ message: 'Private synthetic feedback', rating: 3 });
+  assert.equal(saved.status, 201);
+  const path = '/operations/feedback/' + saved.body.id;
+  const approve = (token, category = 'checkout') => request(path + '/approve', {
+    method: 'POST', token, body: { category },
+  });
+
+  assert.equal((await request('/operations/stats')).status, 401);
+  assert.equal((await request('/operations/feedback', { token: customer })).status, 403);
+  assert.equal((await approve(customer)).status, 403);
+  assert.equal((await approve(admin, 'Private synthetic feedback')).status, 400);
+  const previousFetch = globalThis.fetch;
+  const sent = [];
+  let loseIssueResponse = false;
+  const github = mock.method(globalThis, 'fetch', async (url, options) => {
+    if (!String(url).startsWith('https://api.github.com/')) return previousFetch(url, options);
+    if (url.endsWith('/issues/124')) return Response.json({ number: 124, body: sent.at(-1).body });
+    if (url.endsWith('/issues/125')) return Response.json({ number: 125, body: 'Different reference' });
+    assert.equal(url, 'https://api.github.com/repos/example/synthetic/issues');
+    sent.push(JSON.parse(options.body));
+    if (loseIssueResponse) throw new Error('Synthetic connection loss');
+    return Response.json({ number: 123 }, { status: 201 });
+  });
+  try {
+    const approvals = await Promise.all([approve(admin), approve(admin)]);
+    assert.deepEqual(approvals.map(result => result.status).sort(), [200, 409]);
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].title, 'Review reported pilot checkout problem');
+    assert.doesNotMatch(JSON.stringify(sent[0]), /Private synthetic feedback|operations-customer/);
+    const inbox = await request('/operations/feedback', { token: admin });
+    assert.equal(inbox.body.feedback[0].issue_number, 123);
+    assert.equal(inbox.body.feedback[0].review_state, 'exported');
+    assert.equal(inbox.body.feedback[0].user_id, undefined);
+
+    const closed = await submit({ message: 'Close this synthetic feedback' });
+    const close = await request('/operations/feedback/' + closed.body.id + '/close', { method: 'POST', token: admin });
+    assert.equal(close.status, 200);
+    const stats = await request('/operations/stats', { token: admin });
+    assert.deepEqual(stats.body.feedback, [{ state: 'closed', count: 1 }, { state: 'exported', count: 1 }]);
+
+    const uncertain = await submit({ message: 'Issue response was lost' });
+    const uncertainPath = '/operations/feedback/' + uncertain.body.id;
+    loseIssueResponse = true;
+    const approveUncertain = () => request(uncertainPath + '/approve', {
+      method: 'POST', token: admin, body: { category: 'checkout' },
+    });
+    const errorLog = mock.method(console, 'error', () => {});
+    try {
+      assert.equal((await approveUncertain()).status, 502);
+      assert.equal((await approveUncertain()).status, 409);
+    } finally {
+      errorLog.mock.restore();
+    }
+    const reconcile = (issueNumber) => request(uncertainPath + '/reconcile', {
+      method: 'POST', token: admin, body: { issueNumber },
+    });
+    assert.equal((await reconcile(125)).status, 409);
+    assert.deepEqual((await reconcile(124)).body, { state: 'exported', issueNumber: 124 });
+    assert.equal(sent.length, 2);
+  } finally {
+    github.mock.restore();
+  }
 });

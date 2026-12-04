@@ -22,6 +22,7 @@ import Steps from './pages/Steps';
 import Measurements from './pages/Measurements';
 import MeasurementDetail from './pages/MeasurementDetail';
 import Settings from './pages/Settings';
+import Operations from './pages/Operations';
 import Pilot, { pilotPreviewEnabled } from './pages/Pilot';
 
 const AuthenticatedApp = () => {
@@ -60,6 +61,7 @@ const AuthenticatedApp = () => {
   return (
     <Routes>
       {pilotPreviewEnabled && <Route path="/pilot" element={<Pilot />} />}
+      <Route path="/operations" element={<Operations />} />
       <Route element={<Layout />}>
         <Route path="/" element={<Home />} />
         <Route path="/racion" element={<Racion />} />

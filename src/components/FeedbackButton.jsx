@@ -97,6 +97,7 @@ export default function FeedbackButton() {
                       onChange={(e) => setMessage(e.target.value)}
                       placeholder={t('feedback_placeholder')}
                       className="w-full px-3 py-2 bg-background border border-border rounded-lg text-foreground placeholder-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary resize-none"
+                      maxLength={2000}
                       rows={4}
                     />
                   </div>
