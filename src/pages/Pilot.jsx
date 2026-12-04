@@ -2,12 +2,14 @@ import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { apiClient } from '@/api/apiClient';
 import { useAuth } from '@/lib/AuthContext';
+import { trackProductEvent } from '@/lib/product-events';
 
 export const pilotPreviewEnabled = import.meta.env.VITE_PILOT_CHECKOUT_ENABLED === 'true';
 
 export default function Pilot() {
   const { user } = useAuth();
   const [params] = useSearchParams();
+  const checkoutReturn = params.get('checkout');
   const [state, setState] = useState('');
   const [dashboard, setDashboard] = useState('');
   const [busy, setBusy] = useState(false);
@@ -37,12 +39,17 @@ export default function Pilot() {
     if (user) refresh();
   }, [user]);
 
+  useEffect(() => {
+    if (user) trackProductEvent(checkoutReturn === 'returned' ? 'checkout_returned' : 'pilot_viewed');
+  }, [user, checkoutReturn]);
+
   async function checkout() {
     setRecovery('');
     setBusy(true);
     setError('');
     try {
       const { url } = await apiClient.request('POST', '/pilot/checkout');
+      trackProductEvent('checkout_opened');
       window.location.assign(url);
     } catch (error) {
       switch (error.code) {

@@ -602,6 +602,21 @@ app.get('/api/foods', async (req, res) => {
   }
 });
 
+const productEvents = new Set(['pilot_viewed', 'checkout_opened', 'checkout_returned']);
+
+if (process.env.PRODUCT_ANALYTICS_ENABLED === 'true') {
+  app.post('/api/product-events', verifyToken, async (req, res) => {
+    const body = req.body;
+    if (!body || Object.keys(body).length !== 1 || !productEvents.has(body.event)) {
+      return res.status(400).json({ error: 'Invalid product event' });
+    }
+    await query(`INSERT INTO product_event_counts (day, event)
+      VALUES ((now() AT TIME ZONE 'UTC')::date, $1)
+      ON CONFLICT (day, event) DO UPDATE SET count = product_event_counts.count + 1`, [body.event]);
+    res.json({ received: true });
+  });
+}
+
 // ============ FEEDBACK ENDPOINT ============
 
 app.post('/api/feedback', async (req, res) => {

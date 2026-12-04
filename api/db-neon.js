@@ -118,6 +118,13 @@ export async function initializeDatabase() {
       )
     `);
 
+    await query(`CREATE TABLE IF NOT EXISTS product_event_counts (
+      day DATE NOT NULL,
+      event TEXT NOT NULL,
+      count INTEGER NOT NULL DEFAULT 1,
+      PRIMARY KEY (day, event)
+    )`);
+
     console.log('✓ Database tables initialized');
   } catch (error) {
     console.error('Database initialization failed');

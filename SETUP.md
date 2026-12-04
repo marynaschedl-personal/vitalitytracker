@@ -186,3 +186,11 @@ The production service must keep the pilot flags disabled. The paid pilot entry
 point is server-gated and the existing tracking dashboard remains available
 under its current access rules. Before customer use, confirm the paid offer and
 entitlement scope, tax treatment, refund terms, and consumer/privacy disclosures.
+
+## Product analytics
+
+For pilot funnel counts, opt in with `PRODUCT_ANALYTICS_ENABLED=true` on the API
+and `VITE_PRODUCT_ANALYTICS_ENABLED=true` on the matching frontend. Use each
+environment's own API and database. Only the names of three pilot events are
+accepted. The API stores UTC daily totals without user IDs, health inputs,
+feedback, URLs, or provider identifiers. Repeat visits count as separate events.
