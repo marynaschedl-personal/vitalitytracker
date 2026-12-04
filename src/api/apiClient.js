@@ -53,7 +53,18 @@ class APIClient {
     const options = { method, headers: this.getHeaders(includeAuth) };
 
     if (data) options.body = JSON.stringify(data);
-    const response = await fetch(`${API_URL}${endpoint}`, options);
+    // Bound network waits so the UI can recover from an unreachable or cold backend.
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 25000);
+    let response;
+    try {
+      response = await fetch(`${API_URL}${endpoint}`, { ...options, signal: controller.signal });
+    } catch (error) {
+      if (controller.signal.aborted) throw new Error('Connection timed out. Please try again.');
+      throw error;
+    } finally {
+      clearTimeout(timeout);
+    }
 
     if (response.status === 401 && token && token === this.token) {
       this.clearToken();
