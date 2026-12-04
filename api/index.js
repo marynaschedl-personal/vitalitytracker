@@ -414,7 +414,16 @@ if (pilotCheckout) {
   app.use('/api/pilot', verifyToken, pilotCheckout.routes);
   app.use('/api/pilot', (error, _req, res, next) => {
     if (res.headersSent) return next(error);
-    console.error('Pilot checkout request failed');
+    const stripeTypes = [
+      'StripeAuthenticationError', 'StripePermissionError', 'StripeInvalidRequestError',
+      'StripeConnectionError', 'StripeAPIError', 'StripeRateLimitError', 'StripeIdempotencyError',
+    ];
+    const diagnostic = stripeTypes.includes(error.type)
+      ? { provider: 'stripe', type: error.type,
+          status: Number.isInteger(error.statusCode) ? error.statusCode : undefined }
+      : { provider: 'application',
+          sqlState: /^[0-9A-Z]{5}$/.test(error.code ?? '') ? error.code : undefined };
+    console.error('Pilot checkout request failed', diagnostic);
     res.status(503).json({ error: 'Pilot checkout is temporarily unavailable' });
   });
 }

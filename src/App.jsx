@@ -88,7 +88,7 @@ function App() {
         <QueryClientProvider client={queryClientInstance}>
           <Router>
             <AuthenticatedApp />
-            <Analytics />
+            {!pilotPreviewEnabled && <Analytics />}
           </Router>
           <Toaster />
         </QueryClientProvider>

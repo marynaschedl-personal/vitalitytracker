@@ -9,6 +9,7 @@ const sessions = new Map();
 const orders = new Map();
 const stripe = new Stripe('sk_test_synthetic');
 let requestsToCreate = 0;
+let createFailure;
 let app, server, api;
 
 before(async () => {
@@ -21,6 +22,7 @@ before(async () => {
         sessions: {
           create: async (params, { idempotencyKey }) => {
             requestsToCreate++;
+            if (createFailure) throw createFailure;
             assert.equal(params.mode, 'payment');
             assert.equal(params.line_items[0].price_data.unit_amount, 1900);
             assert.equal(params.line_items[0].price_data.currency, 'eur');
@@ -143,4 +145,27 @@ test('pilot configuration is opt-in and rejects a live Stripe key', async () => 
   assert.throws(() => createPilotCheckout({
     PILOT_CHECKOUT_ENABLED: 'true', STRIPE_SECRET_KEY: 'sk_live_synthetic', STRIPE_WEBHOOK_SECRET: secret,
   }), /requires a Stripe test key/);
+});
+
+
+test('checkout failures log safe Stripe metadata and allow retry', async () => {
+  const buyer = await register('pilot-retry@example.test');
+  createFailure = Object.assign(new Error('Sensitive upstream response'), {
+    type: 'StripeAuthenticationError', statusCode: 401, code: 'sensitive_provider_value',
+  });
+  const errors = mock.method(console, 'error', () => {});
+  try {
+    assert.deepEqual(await checkout(buyer), {
+      status: 503,
+      body: { error: 'Pilot checkout is temporarily unavailable' },
+    });
+    assert.deepEqual(errors.mock.calls[0].arguments, [
+      'Pilot checkout request failed',
+      { provider: 'stripe', type: 'StripeAuthenticationError', status: 401 },
+    ]);
+  } finally {
+    createFailure = undefined;
+    errors.mock.restore();
+  }
+  assert.equal((await checkout(buyer)).status, 200);
 });
